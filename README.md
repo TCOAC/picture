@@ -4,12 +4,43 @@ Vue 3、TypeScript、Vite 和 Ant Design Vue。页面包括公共图库、上传
 
 ## 本地开发
 
+需要 Node.js 22.18+ 或 24.12+。前端依赖后端接口，**先按后端仓库 `picture-backend/README.md` 的「本地运行」初始化 MySQL 并启动后端**（端口 `8123`），再启动前端。
+
+### 1. 安装依赖
+
+首次运行或 `package-lock.json` 变化后执行：
+
 ```powershell
 npm ci
+```
+
+### 2. 启动开发服务器
+
+```powershell
 npm run dev
 ```
 
-Vite 默认将 `/api` 和 WebSocket 请求转发至 `http://127.0.0.1:8123`。可通过 `VITE_API_ORIGIN` 设置不同 API origin。后端启动前请先初始化 MySQL。
+浏览器打开 `http://127.0.0.1:5173`。修改代码后页面会自动热更新。
+
+### 3. 确认前后端已联通
+
+开发服务器把 `/api` 和 WebSocket 请求代理到 `http://127.0.0.1:8123`。以下请求返回 `"code":40100`（未登录）说明代理正常；连接失败则说明后端没有启动：
+
+```powershell
+curl.exe http://127.0.0.1:5173/api/user/get/login
+```
+
+### 后端不在本机时
+
+代理地址固定为 `http://127.0.0.1:8123`。如果后端在别的地址，设置 `VITE_API_ORIGIN` 让浏览器直接请求后端（不经过代理），并在后端把前端地址加进 `APP_CORS_ALLOWED_ORIGINS`，否则会被跨域拦截：
+
+```powershell
+$env:VITE_API_ORIGIN = 'http://192.168.1.10:8123'; npm run dev
+```
+
+### 管理员账号
+
+页面上注册的账号默认是普通用户。设为管理员的方法见后端 README 的「设为管理员」，改完需要退出后重新登录。
 
 ## 验证与部署
 
