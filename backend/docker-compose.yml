@@ -55,7 +55,7 @@ services:
       redis:
         condition: service_healthy
   frontend:
-    build: ../picture-frontend
+    build: ../frontend
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"

@@ -19,7 +19,7 @@ test('public gallery opens and exposes its search and upload entry points', asyn
 
 test('login and registration routes remain available', async ({ page }) => {
   await page.goto('/user/login')
-  await expect(page.getByRole('heading', { name: '云图库 - 用户登录' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Picture - 用户登录' })).toBeVisible()
   await page.getByRole('link', { name: '去注册' }).click()
   await expect(page.getByRole('heading', { name: /注册/ })).toBeVisible()
 })
