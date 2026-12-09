@@ -100,7 +100,7 @@ const items = computed(() => filterMenus(originItems))
       <RouterLink to="/">
         <div class="title-bar">
           <span class="logo-mark" aria-hidden="true">✦</span>
-          <div class="title">云图库</div>
+          <div class="title">Picture</div>
         </div>
       </RouterLink>
     </a-col>
