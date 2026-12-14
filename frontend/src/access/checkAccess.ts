@@ -1,3 +1,6 @@
+/**
+ * 权限判断工具：被路由守卫（access/index.ts）和顶部菜单过滤（GlobalHeader）共用。
+ */
 import ACCESS_ENUM from '@/access/accessEnum'
 
 /**

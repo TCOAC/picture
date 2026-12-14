@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * 全局顶部导航栏（由 BasicLayout 引入）。
+ * 左侧为 Picture 标识，中间是按权限过滤的导航菜单，右侧是登录头像或登录按钮。
+ * 菜单项与路由 path 一一对应，并按 meta.hideInMenu、meta.access 过滤；
+ * 依赖接口：POST /api/user/logout（退出登录）。
+ */
 import { computed, h, ref } from 'vue'
 import { HomeOutlined } from '@ant-design/icons-vue'
 import type { MenuProps } from 'ant-design-vue'
