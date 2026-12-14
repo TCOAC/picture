@@ -1,3 +1,9 @@
+/**
+ * 全局路由守卫（在 main.ts 中通过 import '@/access' 挂载）。
+ * 每次路由跳转前：若本地还没有用户角色，先向后端拉取登录态；
+ * 再按目标路由 meta.access 判断——未登录跳登录页（带 redirect 回跳地址），
+ * 登录了但权限不足跳 /noAuth。没有配置 meta.access 的页面按公开处理。
+ */
 import { useLoginUserStore } from '@/store/loginUser'
 import router from '@/router'
 import ACCESS_ENUM from '@/access/accessEnum'

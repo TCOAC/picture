@@ -9,6 +9,10 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 基础布局：顶部 GlobalHeader、中间白色内容卡片（router-view）、底部版权栏。
+ * 所有业务页面都渲染在这里；布局本身不发起任何接口请求。
+ */
 import GlobalHeader from '@/components/GlobalHeader.vue'
 </script>
 

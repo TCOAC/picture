@@ -1,3 +1,6 @@
+# 一键部署：MySQL + Redis + 后端 + 前端。
+# 使用前在 backend/ 目录执行 cp .env.example .env 并填写密码，然后 docker compose up --build。
+# 前端容器通过 nginx 反代 /api 到 backend，故对外只需暴露 8080。
 services:
   redis:
     image: redis:7-alpine
@@ -10,6 +13,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+  # MySQL：首次启动自动执行 sql/create_table.sql 建表。
   db:
     image: mysql:8.4
     restart: unless-stopped
@@ -24,6 +28,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+  # 后端：等待 db 与 redis 健康检查通过后再启动。
   backend:
     build: .
     restart: unless-stopped
@@ -54,6 +59,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+  # 前端：构建上下文是同仓库的 ../frontend，产物由 Nginx 直接提供。
   frontend:
     build: ../frontend
     restart: unless-stopped
