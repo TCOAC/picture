@@ -13,6 +13,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import javax.annotation.Resource;
 import java.io.File;
 
+/**
+ * 腾讯云 COS 客户端封装，仅在 app.storage=cos 时注册为 Bean。
+ * 不在 COS 模式下时本类不存在，FileManager 里的 cos 字段保持为空。
+ */
 @Component
 @ConditionalOnProperty(name = "app.storage", havingValue = "cos")
 public class CosManager {
@@ -52,7 +56,7 @@ public class CosManager {
         return cosClient.getObject(getObjectRequest);
     }
 
-    /** Delete an object from COS. */
+    /** 删除 COS 中的对象（内容去重后的孤儿文件清理用）。 */
     public void deleteObject(String key) {
         cosClient.deleteObject(cosClientConfig.getBucket(), key);
     }
