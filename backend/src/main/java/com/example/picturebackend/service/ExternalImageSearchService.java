@@ -20,9 +20,17 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * 外部以图搜图：把图片的公网地址提交给第三方搜索服务，解析返回的相似图片列表。
+ *
+ * <p>默认对接百度识图的网页流程（提交图片地址 → 打开结果页 → 提取结果接口 → 读取 JSON），
+ * 因此对上游页面结构有依赖。只在 app.image-search.enabled=true 时启用，
+ * 且要求 app.image-search.public-base-url 能让外部服务访问到本站在线图片。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class ExternalImageSearchService {
+    /** 从结果页 HTML 中提取 firstUrl 字段（上游返回的 JSON 片段）。 */
     private static final Pattern FIRST_URL = Pattern.compile("\"firstUrl\"\\s*:\\s*\"(.*?)\"");
     private final ObjectMapper mapper;
     private final RestTemplate restTemplate = new RestTemplate();
@@ -34,6 +42,10 @@ public class ExternalImageSearchService {
     @Value("${app.image-search.upload-endpoint:https://graph.baidu.com/upload}")
     private String uploadEndpoint;
 
+    /**
+     * 对外部搜索的主流程：图片地址 → 公网完整 URL → 建立搜索页 → 取结果地址 → 解析列表。
+     * 调用方（PictureController）已确保只传入已审核的公共图片。
+     */
     public List<ExternalImageSearchResult> search(String pictureUrl) {
         if (!enabled) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "外部以图搜图未配置");
@@ -43,6 +55,7 @@ public class ExternalImageSearchService {
         return readResults(findResultEndpoint(pageUrl));
     }
 
+    /** 把站内相对地址（/api/media/...）拼成外部服务可访问的公网地址，并校验格式。 */
     String toPublicUrl(String pictureUrl) {
         if (pictureUrl == null || pictureUrl.trim().isEmpty()) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "图片地址不能为空");
@@ -58,6 +71,10 @@ public class ExternalImageSearchService {
         return value;
     }
 
+    /**
+     * 向搜索服务提交图片地址，返回结果页 URL。
+     * 返回的 URL 必须仍在同一个上游域名下（validateProviderUrl），避免被引导到任意地址。
+     */
     private String createSearchPage(String imageUrl) {
         try {
             MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
@@ -88,6 +105,7 @@ public class ExternalImageSearchService {
         }
     }
 
+    /** 在结果页 HTML 中正则匹配 firstUrl，作为真正的结果数据接口。 */
     private String findResultEndpoint(String pageUrl) {
         try {
             String body = get(pageUrl);
@@ -105,6 +123,10 @@ public class ExternalImageSearchService {
         }
     }
 
+    /**
+     * 读取结果 JSON 中的 data.list，最多返回 30 条；
+     * 单条结果里缩略图和来源链接都不是合法 HTTP 地址时跳过。
+     */
     private List<ExternalImageSearchResult> readResults(String resultUrl) {
         try {
             JsonNode root = mapper.readTree(get(resultUrl));
@@ -132,6 +154,7 @@ public class ExternalImageSearchService {
         }
     }
 
+    /** 发起 GET 请求并确认返回 2xx，否则统一按服务异常处理。 */
     private String get(String url) {
         ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
         if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
@@ -140,6 +163,7 @@ public class ExternalImageSearchService {
         return response.getBody();
     }
 
+    /** 结果中的链接：不合法时返回 null，让调用方跳过该字段而不是整体失败。 */
     private String safeUrl(String value) {
         if (value == null || value.trim().isEmpty()) return null;
         try {
@@ -150,11 +174,13 @@ public class ExternalImageSearchService {
         }
     }
 
+    /** 标题去掉首尾空白并截断到 200 字。 */
     private String trimTitle(String value) {
         String title = value == null ? "" : value.trim();
         return title.length() > 200 ? title.substring(0, 200) : title;
     }
 
+    /** 只接受 http/https、必须带主机名、不能带用户信息和片段。 */
     private void validateHttpUrl(String value) {
         try {
             URI uri = URI.create(value);
@@ -167,6 +193,7 @@ public class ExternalImageSearchService {
         }
     }
 
+    /** 上游返回的地址必须与配置的上传地���同域，防止响应内容把请求引向任意主机。 */
     private void validateProviderUrl(String value) {
         validateHttpUrl(value);
         String expectedHost = URI.create(uploadEndpoint).getHost();

@@ -13,10 +13,17 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * 异步扩图任务：创建后立即返回 taskId，在后台线程执行扩图，前端轮询查询状态。
+ *
+ * <p>任务保存在进程内存中，重启后丢失；只适合单实例部署。状态流转：
+ * PENDING → RUNNING → SUCCEEDED / FAILED。</p>
+ */
 @Service
 public class AiOutpaintingTaskService {
     private final AiImageController aiImageController;
     private final PictureService pictures;
+    /** taskId → 任务状态（ConcurrentHashMap 保证读写线程安全）。 */
     private final Map<String, AiTaskVO> tasks = new ConcurrentHashMap<>();
 
     public AiOutpaintingTaskService(AiImageController aiImageController, PictureService pictures) {
@@ -24,6 +31,10 @@ public class AiOutpaintingTaskService {
         this.pictures = pictures;
     }
 
+    /**
+     * 创建任务并异步执行（CompletableFuture 默认在线程池中运行）。
+     * 返回的是任务副本，后续状态变化不会影响已返回的对象。
+     */
     public AiTaskVO create(Long pictureId, double scale, String prompt, User user) {
         if (pictureId == null || user == null || !Double.isFinite(scale) || scale < 1.1 || scale > 2.0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "扩图参数不合法");
@@ -43,6 +54,9 @@ public class AiOutpaintingTaskService {
         return copy(task);
     }
 
+    /**
+     * 查询任务：只有发起人本人或系统管理员可见；图片已被删除时同样拒绝。
+     */
     public AiTaskVO get(String taskId, User user) {
         AiTaskVO task = tasks.get(taskId);
         if (task == null) throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "任务不存在");
@@ -54,6 +68,10 @@ public class AiOutpaintingTaskService {
         return copy(task);
     }
 
+    /**
+     * 后台执行扩图（由 create 触发）。失败时只把异常信息写入任务，不向外抛出，
+     * 否则会变成未被观察的异步异常。
+     */
     public void run(String taskId, Long pictureId, double scale, String prompt, User user) {
         AiTaskVO task = tasks.get(taskId);
         if (task == null) return;
@@ -81,6 +99,7 @@ public class AiOutpaintingTaskService {
         }
     }
 
+    /** 字段级复制，避免把可变的任务对象直接交给调用方。 */
     private AiTaskVO copy(AiTaskVO source) {
         AiTaskVO copy = new AiTaskVO();
         copy.setTaskId(source.getTaskId());
