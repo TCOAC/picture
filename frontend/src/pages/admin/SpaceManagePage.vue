@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { api, size, type Space } from '@/api/gallery'
+import { api, size, type Page, type Space } from '@/api/gallery'
 
 const spaces = ref<Space[]>([])
 const loading = ref(false)
@@ -11,22 +11,32 @@ const editing = ref<Space>()
 const editorOpen = ref(false)
 const form = reactive({ spaceName: '', spaceLevel: 0 })
 
-const filtered = computed(() => {
-  const keyword = search.value.trim().toLowerCase()
-  return keyword
-    ? spaces.value.filter((space) => space.spaceName.toLowerCase().includes(keyword))
-    : spaces.value
-})
+const current = ref(1)
+const total = ref(0)
+let requestId = 0
+
+function changePage(page: number) {
+  current.value = page
+  void load()
+}
 
 async function load() {
+  const id = ++requestId
   loading.value = true
   error.value = ''
   try {
-    spaces.value = await api<Space[]>('/space/list', undefined, 'GET')
+    const data = await api<Page<Space>>('/space/list/page', {
+      current: current.value, pageSize: 20, spaceName: search.value.trim(),
+    })
+    if (id !== requestId) return
+    total.value = Number(data.total)
+    const last = Math.max(1, Math.ceil(total.value / 20))
+    if (current.value > last) return changePage(last)
+    spaces.value = data.records
   } catch (cause) {
-    error.value = (cause as Error).message
+    if (id === requestId) error.value = (cause as Error).message
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 
@@ -73,9 +83,9 @@ onMounted(load)
   </div>
 
   <section class="panel">
-    <a-input-search v-model:value="search" placeholder="按空间名称筛选" allow-clear />
+    <a-input-search v-model:value="search" placeholder="按空间名称筛选" allow-clear enter-button="查询" @search="changePage(1)" />
     <a-alert v-if="error" class="mb" type="error" :message="error" show-icon />
-    <a-table :data-source="filtered" :loading="loading" row-key="id" :pagination="{ pageSize: 20 }">
+    <a-table :data-source="spaces" :loading="loading" row-key="id" :pagination="{ current, total, pageSize: 20, showSizeChanger: false, onChange: changePage }">
       <a-table-column title="空间" data-index="spaceName" key="spaceName" />
       <a-table-column title="类型" key="spaceType">
         <template #default="{ record }">{{ record.spaceType === 1 ? '团队' : '个人' }}</template>

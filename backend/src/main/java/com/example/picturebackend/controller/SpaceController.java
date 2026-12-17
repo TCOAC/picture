@@ -30,10 +30,42 @@ public class SpaceController {
         private Long userId; private String userAccount; private String spaceRole;
     }
 
+    @GetMapping("/list/level")
+    public BaseResponse<List<Map<String,Object>>> levels() {
+        List<Map<String,Object>> result = new ArrayList<>();
+        String[] labels = {"普通版", "专业版", "旗舰版"};
+        for (int i = 0; i < labels.length; i++) {
+            Map<String,Object> row = new LinkedHashMap<>();
+            row.put("value", i);
+            row.put("text", labels[i]);
+            row.put("maxCount", quota(i));
+            row.put("maxSize", quota(i) * 1024 * 1024);
+            result.add(row);
+        }
+        return ResultUtils.success(result);
+    }
+
+    private static long quota(int level) {
+        ThrowUtils.throwIf(level < 0 || level > 2, ErrorCode.PARAMS_ERROR);
+        return level == 0 ? 100L : level == 1 ? 1000L : 10000L;
+    }
+
     @PostMapping("/add")
+    @Transactional(rollbackFor = Exception.class)
     public BaseResponse<Space> create(@RequestBody SpaceRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body==null,ErrorCode.PARAMS_ERROR);
-        return ResultUtils.success(spaces.create(body.getSpaceName(), body.getSpaceType() == null ? 0 : body.getSpaceType(), users.getLoginUser(request)));
+        User user = users.getLoginUser(request);
+        int level = body.getSpaceLevel() == null ? 0 : body.getSpaceLevel();
+        long limit = quota(level);
+        ThrowUtils.throwIf(level != 0 && !spaces.isAdmin(user), ErrorCode.NO_AUTH_ERROR);
+        Space created = spaces.create(body.getSpaceName(), body.getSpaceType() == null ? 0 : body.getSpaceType(), user);
+        if (level != 0) {
+            created.setSpaceLevel(level);
+            created.setMaxCount(limit);
+            created.setMaxSize(limit * 1024 * 1024);
+            ThrowUtils.throwIf(mapper.updateById(created) != 1, ErrorCode.OPERATION_ERROR);
+        }
+        return ResultUtils.success(created);
     }
 
     @GetMapping("/mine")
@@ -55,6 +87,29 @@ public class SpaceController {
         return ResultUtils.success(mapper.selectList(new QueryWrapper<Space>().orderByDesc("createTime").last("LIMIT 200")));
     }
 
+    @Data public static class SpaceQuery extends SpaceRequest {
+        private int current = 1;
+        private int pageSize = 20;
+    }
+
+    @PostMapping({"/list/page", "/list/page/vo"})
+    public BaseResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<Space>> page(
+            @RequestBody SpaceQuery body, HttpServletRequest request) {
+        ThrowUtils.throwIf(!spaces.isAdmin(users.getLoginUser(request)), ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(body.getCurrent() < 1 || body.getPageSize() < 1 || body.getPageSize() > 100, ErrorCode.PARAMS_ERROR);
+        QueryWrapper<Space> query = new QueryWrapper<Space>()
+                .eq(body.getId() != null, "id", body.getId())
+                .eq(body.getUserId() != null, "userId", body.getUserId())
+                .eq(body.getSpaceType() != null, "spaceType", body.getSpaceType())
+                .eq(body.getSpaceLevel() != null, "spaceLevel", body.getSpaceLevel())
+                .like(StringUtils.hasText(body.getSpaceName()), "spaceName", body.getSpaceName())
+                .orderByDesc("createTime", "id");
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<Space> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(body.getCurrent(), body.getPageSize());
+        mapper.selectPage(page, query);
+        return ResultUtils.success(page);
+    }
+
     @PostMapping("/edit")
     @Transactional(rollbackFor=Exception.class)
     public BaseResponse<Boolean> edit(@RequestBody SpaceRequest body, HttpServletRequest request) {
@@ -68,8 +123,8 @@ public class SpaceController {
         if (body.getSpaceLevel() != null) {
             ThrowUtils.throwIf(!spaces.isAdmin(user), ErrorCode.NO_AUTH_ERROR, "空间等级由管理员配置");
             int level=body.getSpaceLevel(); ThrowUtils.throwIf(level<0 || level>2, ErrorCode.PARAMS_ERROR);
-            space.setSpaceLevel(level); space.setMaxSize((level==0?100L:level==1?1000L:10000L)*1024*1024);
-            space.setMaxCount(level==0?100L:level==1?1000L:10000L);
+            space.setSpaceLevel(level); space.setMaxSize(quota(level)*1024*1024);
+            space.setMaxCount(quota(level));
             ThrowUtils.throwIf(space.getTotalSize()>space.getMaxSize() || space.getTotalCount()>space.getMaxCount(), ErrorCode.PARAMS_ERROR, "新配额小于已用容量");
         }
         return ResultUtils.success(mapper.updateById(space)==1);

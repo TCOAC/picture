@@ -105,12 +105,43 @@ public class SpaceAnalyzeController {
     @PostMapping("/user")
     public BaseResponse<List<Map<String, Object>>> user(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         String dimension = String.valueOf(body.getOrDefault("timeDimension", "day"));
-        String expression = "month".equals(dimension) ? "CAST(createTime AS DATE)" :
-                "week".equals(dimension) ? "WEEK(createTime)" : "CAST(createTime AS DATE)";
-        QueryWrapper<Picture> query = scope(body, request)
-                .select(expression + " AS period", "COUNT(*) AS count")
-                .groupBy(expression).orderByAsc("period");
-        return ResultUtils.success(pictures.selectMaps(query));
+        ThrowUtils.throwIf(!Arrays.asList("day", "week", "month").contains(dimension),
+                ErrorCode.PARAMS_ERROR, "请选择日、周或月");
+        QueryWrapper<Picture> query = scope(body, request);
+        if (body.get("userId") != null) {
+            String id = body.get("userId").toString().trim();
+            ThrowUtils.throwIf(!id.matches("[1-9][0-9]{0,18}") ||
+                    (id.length() == 19 && id.compareTo("9223372036854775807") > 0),
+                    ErrorCode.PARAMS_ERROR, "用户 ID 无效");
+            query.eq("userId", Long.valueOf(id));
+        }
+        String day = "CAST(createTime AS DATE)";
+        List<Map<String, Object>> rows = pictures.selectMaps(query.isNotNull("createTime")
+                .select(day + " AS period", "COUNT(*) AS count").groupBy(day));
+        Map<String, Long> totals = new TreeMap<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> fields = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            fields.putAll(row);
+            String key = periodOf(java.time.LocalDate.parse(fields.get("period").toString()), dimension);
+            totals.merge(key, number(fields.get("count")), Long::sum);
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        totals.forEach((period, count) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("period", period);
+            item.put("count", count);
+            result.add(item);
+        });
+        return ResultUtils.success(result);
+    }
+
+    static String periodOf(java.time.LocalDate date, String dimension) {
+        if ("month".equals(dimension)) return java.time.YearMonth.from(date).toString();
+        if ("week".equals(dimension)) {
+            java.time.temporal.WeekFields iso = java.time.temporal.WeekFields.ISO;
+            return String.format(Locale.ROOT, "%04d-W%02d", date.get(iso.weekBasedYear()), date.get(iso.weekOfWeekBasedYear()));
+        }
+        return date.toString();
     }
 
     @PostMapping("/rank")

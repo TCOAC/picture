@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, size, type Space } from '@/api/gallery'
 
@@ -30,21 +30,48 @@ const route = useRoute()
 const analysis = ref<Analysis>()
 const error = ref('')
 const loading = ref(false)
-const days = computed(() => [...(analysis.value?.daily ?? [])].reverse())
-const largestDay = computed(() => Math.max(1, ...days.value.map((day) => Number(day.count))))
+const dimension = ref('day')
+const userId = ref('')
+const periods = ref<{ period: string; count: string | number }[]>([])
+const trendError = ref('')
+let version = 0
+let trendVersion = 0
+async function trend() {
+  const id = ++trendVersion
+  const spaceId = route.query.spaceId
+  periods.value = []
+  trendError.value = ''
+  try {
+    const rows = await api<typeof periods.value>('/space/analyze/user', {
+      ...(spaceId ? { spaceId } : { queryAll: true }),
+      timeDimension: dimension.value, userId: userId.value.trim() || undefined,
+    })
+    if (id === trendVersion) periods.value = rows
+  } catch (cause) {
+    if (id === trendVersion) trendError.value = (cause as Error).message
+  }
+}
 
 async function load() {
+  const id = ++version
+  trendVersion++
+  analysis.value = undefined
+  userId.value = ''
   loading.value = true
   error.value = ''
   const rawId = route.query.spaceId
   const spaceId = Array.isArray(rawId) ? rawId[0] : rawId
   try {
-    analysis.value = await api<Analysis>('/space/analyze', spaceId ? { spaceId } : undefined, 'GET')
+    const result = await api<Analysis>('/space/analyze', spaceId ? { spaceId } : undefined, 'GET')
+    if (id !== version) return
+    analysis.value = result
+    void trend()
   } catch (cause) {
+    if (id !== version) return
     analysis.value = undefined
     error.value = (cause as Error).message
   } finally {
-    loading.value = false
+    if (id === version) loading.value = false
   }
 }
 
@@ -91,16 +118,18 @@ watch(() => route.fullPath, load, { immediate: true })
         </a-list>
       </section>
       <section class="panel">
-        <h2>最近 30 天上传</h2>
-        <div class="bars">
-          <div
-            v-for="day in days"
-            :key="day.label || ''"
-            :title="`${day.label}: ${day.count} 张`"
-            :style="{ height: `${Math.max(5, Number(day.count) / largestDay * 100)}%` }"
-          />
-        </div>
-        <p v-if="days.length" class="muted">{{ days[0]?.label }} — {{ days[days.length - 1]?.label }}</p>
+        <h2>上传趋势</h2>
+        <a-space wrap>
+          <a-radio-group v-model:value="dimension" @change="trend">
+            <a-radio-button value="day">日</a-radio-button>
+            <a-radio-button value="week">周</a-radio-button>
+            <a-radio-button value="month">月</a-radio-button>
+          </a-radio-group>
+          <a-input-search v-model:value="userId" placeholder="用户 ID，留空查全部" allow-clear enter-button="查询" @search="trend" />
+        </a-space>
+        <a-alert v-if="trendError" type="error" :message="trendError" />
+        <a-table v-else size="small" row-key="period" :pagination="{ pageSize: 6 }"
+          :data-source="periods.slice().reverse()" :columns="[{ title: '周期', dataIndex: 'period' }, { title: '上传张数', dataIndex: 'count' }]" />
       </section>
       <section class="panel">
         <h2>上传者</h2>
