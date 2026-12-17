@@ -10,15 +10,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
 
-/**
- * 根路径下的通用接口，目前只有健康检查，供部署探活使用。
- */
 @RestController
 @RequestMapping("/")
 public class MainController {
 
     /**
-     * 健康检查：进程能正常处理请求即返回 ok，不校验登录。
+     * 健康检查
      */
     @GetMapping("/health")
     public BaseResponse<String> health() {

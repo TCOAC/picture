@@ -39,8 +39,8 @@ const handleSubmit = async (values: any) => {
 
 <template>
   <div id="userRegisterPage">
-    <h2 class="title">Picture - 用户注册</h2>
-    <div class="desc">智能协同图片管理平台</div>
+    <h2 class="title">云图库 - 用户注册</h2>
+    <div class="desc">企业级智能协同云图库</div>
     <a-form
       :model="formState"
       name="basic"

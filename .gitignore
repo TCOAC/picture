@@ -1,0 +1,21 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+**/application-local.yml
+
+# Build output and dependencies
+**/target/
+**/node_modules/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+
+# Runtime data and IDE files
+**/data/
+.idea/
+**/.idea/
+**/.vscode/
+*.iml
+*.log

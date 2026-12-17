@@ -1,4 +1,4 @@
--- 已有数据库的一次性升级：创建会员兑换码表。执行前先备份数据库。
+-- Run once for an existing database after backing it up.
 CREATE TABLE IF NOT EXISTS vip_code (
     codeHash CHAR(64) PRIMARY KEY,
     durationDays INT NOT NULL,
