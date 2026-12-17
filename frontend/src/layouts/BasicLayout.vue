@@ -3,16 +3,12 @@
     <a-layout style="min-height: 100vh">
       <a-layout-header class="header"><GlobalHeader /></a-layout-header>
       <a-layout-content class="content"><router-view /></a-layout-content>
-      <a-layout-footer class="footer">Picture ©2026</a-layout-footer>
+      <a-layout-footer class="footer">云图库 ©2026 by YX</a-layout-footer>
     </a-layout>
   </div>
 </template>
 
 <script setup lang="ts">
-/**
- * 基础布局：顶部 GlobalHeader、中间白色内容卡片（router-view）、底部版权栏。
- * 所有业务页面都渲染在这里；布局本身不发起任何接口请求。
- */
 import GlobalHeader from '@/components/GlobalHeader.vue'
 </script>
 

@@ -22,8 +22,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 /**
- * COS 存储的调试接口（仅在 app.storage=cos 时注册，且仅管理员可用）。
- * 用于验证对象存储配置是否正确，业务上传请使用 /picture/upload。
+ * 文件控制器
  */
 @RestController
 @ConditionalOnProperty(name = "app.storage", havingValue = "cos")
@@ -38,7 +37,7 @@ public class FileController {
     private FileManager fileManager;
 
     /**
-     * 测试上传：直接调用 FileManager 上传到 /test 目录，不写数据库（仅管理员）
+     * 图片上传接口（仅管理员）
      *
      * @param multipartFile 文件
      * @return 上传结果
@@ -51,7 +50,7 @@ public class FileController {
     }
 
     /**
-     * 测试下载：按对象键从 COS 读取并作为附件返回（仅管理员）
+     * 测试文件下载
      *
      * @param filepath 文件路径
      * @param response 响应对象

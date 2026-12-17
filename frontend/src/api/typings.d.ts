@@ -1,9 +1,3 @@
-/**
- * 后端接口返回类型的全局声明（API 命名空间）。
- * 本文件由 `npm run openapi` 根据后端 OpenAPI 文档自动生成；
- * 重新生成会覆盖本文件中的注释，请勿在此手写业务代码。
- * 说明：图片、空间等模块的补充类型在手写的 api/gallery.ts 中定义。
- */
 declare namespace API {
   type BaseResponseBoolean_ = {
     code?: number

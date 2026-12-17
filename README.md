@@ -1,76 +1,74 @@
 # Picture
 
-智能协同图片管理平台：公共图库、图片审核、私有/团队空间、成员权限、分享链接、相似/颜色检索、裁剪与 AI 扩图、会员兑换和空间统计分析。
+Picture 是一个前后端一体化图片管理平台，支持公共图库、图片审核、私有与团队空间、协作编辑、AI 图片扩展、相似图片检索和容器化部署。
 
-前后端放在同一个仓库中：
+## 功能
 
+- 公共图库浏览、筛选、审核、上传和批量导入
+- 私有图库与团队空间、成员角色、容量配额及空间统计
+- 图片裁剪、变换、颜色检索、相似度检索和分享链接
+- AI 图片编辑与扩图任务
+- 管理员与会员兑换码管理
+- WebSocket 协作编辑与访问控制
+- 本地文件或腾讯云 COS 存储，MySQL 持久化和可选 Redis 缓存
+
+## 技术栈
+
+- 后端使用 Java、Spring Boot、MyBatis-Plus、MySQL、Sa-Token 和 Caffeine
+- 前端使用 Vue 3、TypeScript、Vite、Ant Design Vue 与 Pinia
+- 部署使用 Docker Compose 和 Nginx
+
+## 仓库结构
+
+```text
+backend/          Java 后端、数据库脚本和容器配置
+frontend/         Vue 前端与端到端测试
+docker-compose.yml 本地或服务器容器编排
+.env.example      部署环境变量模板
 ```
-picture/
-├── backend/    后端：Spring Boot 2.7、MyBatis-Plus、MySQL 8（可选 Redis、腾讯云 COS）
-│   ├── sql/                  建表与升级脚本
-│   ├── src/main/java/...     controller / service / domain / manager / model 等
-│   └── docker-compose.yml    一键部署（MySQL + Redis + 后端 + 前端）
-└── frontend/   前端：Vue 3、TypeScript、Vite、Ant Design Vue、Pinia
-    ├── src/api/              接口调用（部分由 OpenAPI 生成）
-    ├── src/pages/            页面
-    └── e2e/                  Playwright 端到端测试
-```
 
-## 快速启动（本地开发）
+## 本地开发
 
 需要 JDK 21、Maven 3.8+、MySQL 8、Node.js 22.18+ 或 24.12+。
 
-**1. 初始化数据库**（全新数据库；已有数据库请看 [backend/README.md](backend/README.md) 的升级说明）
+1. 创建数据库并初始化表结构。
 
 ```powershell
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS yx_picture CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+cd backend
+mysql -uroot -p yx_picture -e "source sql/create_table.sql"
 ```
 
-```powershell
-cd backend; mysql -uroot -p yx_picture -e "source sql/create_table.sql"
-```
-
-**2. 启动后端**（在 `backend/` 目录，端口 `8123`）
+2. 配置数据库环境变量并启动后端。
 
 ```powershell
 $env:DB_PASSWORD = '你的数据库密码'
-```
-
-```powershell
+cd backend
 mvn spring-boot:run
 ```
 
-接口地址 `http://localhost:8123/api`，接口文档 `http://localhost:8123/api/doc.html`。
+后端接口位于 `http://localhost:8123/api`。
 
-**3. 启动前端**（另开一个终端，在 `frontend/` 目录）
+3. 安装前端依赖并启动开发服务器。
 
 ```powershell
+cd frontend
 npm ci
-```
-
-```powershell
 npm run dev
 ```
 
-浏览器打开 `http://127.0.0.1:5173`。开发服务器会把 `/api` 和 WebSocket 请求代理到后端。
-
-**4. 设为管理员**：先在页面注册账号，再执行下面的 SQL，然后退出重新登录。
-
-```powershell
-mysql -uroot -p yx_picture -e "UPDATE user SET userRole='admin' WHERE userAccount='your-account';"
-```
+访问 `http://127.0.0.1:5173`。开发服务器会将 API 和 WebSocket 请求代理到本地后端。
 
 ## Docker 部署
 
-在 `backend/` 目录把 `.env.example` 复制为 `.env`，设置强密码 `DB_PASSWORD` 和 `REDIS_PASSWORD`，然后：
+将 `.env.example` 复制为 `.env`，设置安全的 `DB_PASSWORD`，再从仓库根目录运行：
 
 ```powershell
-cd backend; docker compose up --build
+docker compose up --build
 ```
 
-访问 `http://localhost:8080`。Nginx 为 `/api` 与 WebSocket 提供同源反向代理。
+前端默认通过 `http://localhost:8080` 访问。COS、AI 图片服务及图片搜索均为可选配置，具体变量见 `.env.example` 和 [后端配置说明](backend/README.md)。
 
-## 更多说明
+## 验证
 
-- 后端配置项（COS 存储、AI 图像编辑、外部以图搜图、Redis 会话）、数据库升级和测试：[backend/README.md](backend/README.md)
-- 前端开发、远程后端联调、类型检查与 E2E 测试：[frontend/README.md](frontend/README.md)
+后端测试在 `backend/` 目录执行 `mvn test`。前端构建和测试命令见 [前端说明](frontend/README.md)。

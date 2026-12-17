@@ -1,7 +1,5 @@
--- 已有数据库的一次性升级：为 picture 表补齐去重、审核、分享、统计等列，并创建 space 与 space_user。
--- 执行前先备份：mysqldump -uroot -p yx_picture > backup.sql
--- 已有这些列时不要重复执行（MySQL 不支持 ADD COLUMN IF NOT EXISTS）。
--- 前提：原 picture 表已包含 url、name、picSize 等基础列。
+-- Run once after backing up an existing MySQL 8 gallery database.
+-- This migration assumes the original picture table already has the base image columns.
 ALTER TABLE picture
     ADD COLUMN fileHash varchar(64) NULL,
     ADD COLUMN perceptualHash varchar(16) NULL,

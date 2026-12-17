@@ -17,31 +17,17 @@ import javax.servlet.http.HttpServletRequest;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * 检索与统计：相似图搜索、颜色搜索，以及图库/空间的统计分析。
- *
- * <p>检索在应用内存中完成：先按范围取最近 2000 张候选，再计算距离排序，返回前 30 张。
- * 相似度使用 64 位感知哈希的汉明距离；颜色使用 RGB 欧氏距离的平方。</p>
- */
 @RestController
 @RequiredArgsConstructor
 public class InsightsController {
     private final PictureService pictures;private final UserService users;private final SpaceDomainService spaces;private final PictureAccess access;
     private final SpaceMapper spaceMapper;
-    // 相似/颜色检索请求：pictureId 与 color 二选一；spaceId 为空表示在公共图库中检索
     @Data public static class SimilarRequest {private Long spaceId;private Long pictureId;private String color;}
-
-    /** 检索范围：未指定空间时只查已审核的公共图片；指定空间时先校验读权限。 */
     private QueryWrapper<Picture> scope(Long spaceId,HttpServletRequest request){
         QueryWrapper<Picture> q=new QueryWrapper<>();
         if(spaceId==null)q.isNull("spaceId").eq("reviewStatus",1);
         else{spaces.check(spaceId,users.getLoginUser(request),"read");q.eq("spaceId",spaceId);}return q;
     }
-    /**
-     * 相似图或颜色检索。传 pictureId 时按感知哈希找相似图（需对原图有读权限，结果排除原图本身）；
-     * 否则按 #RRGGBB 颜色找主色接近的图片。
-     * 返回 records（最多 30 条）、searched（实际比对的候选数）、total（范围内的总数）。
-     */
     @PostMapping("/picture/search/similar")
     public BaseResponse<Map<String,Object>> similar(@RequestBody SimilarRequest body,HttpServletRequest request){
         ThrowUtils.throwIf(body == null, ErrorCode.PARAMS_ERROR, "请输入搜索条件");
@@ -60,7 +46,6 @@ public class InsightsController {
         Map<String,Object> data=new LinkedHashMap<>();data.put("records",pictures.getPictureVOList(result));data.put("searched",candidates.size());data.put("total",count);return ResultUtils.success(data);
     }
 
-    /** 按主色检索，直接返回最接近的 30 张图片列表。 */
     @PostMapping("/picture/search/color")
     public BaseResponse<List<PictureVO>> colorSearch(@RequestBody PictureColorSearchRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null || body.getPicColor() == null || !body.getPicColor().matches("#[0-9a-fA-F]{6}"),
@@ -73,7 +58,6 @@ public class InsightsController {
         return ResultUtils.success(pictures.getPictureVOList(candidates.stream().limit(30).collect(Collectors.toList())));
     }
 
-    /** 以图搜图（站内），转为 similar 的 pictureId 模式。 */
     @PostMapping("/picture/search/picture")
     public BaseResponse<Map<String, Object>> pictureSearch(@RequestBody PictureSimilarSearchRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null || body.getPictureId() == null, ErrorCode.PARAMS_ERROR, "图片不能为空");
@@ -82,20 +66,11 @@ public class InsightsController {
         requestBody.setSpaceId(body.getSpaceId());
         return similar(requestBody, request);
     }
-    // 过滤历史数据中格式不正确的颜色/哈希，避免排序时解析异常
     private boolean validColor(String value) { return value != null && value.matches("#[0-9a-fA-F]{6}"); }
     private boolean validHash(String value) { return value != null && value.matches("[0-9a-fA-F]{16}"); }
     private int parseColor(String value) { return Integer.parseInt(value.substring(1), 16); }
 
-    /** 两个 0xRRGGBB 颜色之间的欧氏距离平方（只用于排序，不必开方）。 */
     private double distance(int a,int b){int r=(a>>16&255)-(b>>16&255),g=(a>>8&255)-(b>>8&255),bl=(a&255)-(b&255);return r*r+g*g+bl*bl;}
-    /**
-     * 统计分析。不传 spaceId 为全站统计（仅系统管理员，额外返回容量前 10 的空间）；
-     * 传 spaceId 时需要该空间的读权限，并附带空间信息。
-     * 返回：summary（总数、总大小、浏览、下载）、categories、formats、contributors（前 10）、
-     * daily（最近 30 天）、tags（前 20）、sizes（大小分档）、analyzedPictures。
-     * 标签和大小分档基于最多 5000 张样本在内存中统计。
-     */
     @GetMapping("/space/analyze")
     public BaseResponse<Map<String,Object>> analyze(@RequestParam(required=false) Long spaceId,HttpServletRequest request){
         QueryWrapper<Picture> q;

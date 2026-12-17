@@ -16,13 +16,6 @@ import org.springframework.web.bind.annotation.*;
 import javax.servlet.http.HttpServletRequest;
 import java.util.*;
 
-/**
- * /spaceUser 路径下的成员管理兼容接口。
- *
- * <p>功能与 SpaceController 的 /space/member* 相同，只是请求体为任意 JSON（Map），
- * 并提供 add / edit / update / delete / remove / list 等多个别名，方便不同版本的前端调用。
- * 所有权限校验都委托给 SpaceDomainService。</p>
- */
 @RestController
 @RequestMapping("/spaceUser")
 public class SpaceUserCompatibilityController {
@@ -36,7 +29,6 @@ public class SpaceUserCompatibilityController {
         this.users = users;
     }
 
-    /** 添加成员（与 edit、update 同为设置成员角色，见 save）。 */
     @PostMapping("/add")
     public BaseResponse<Boolean> add(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         return save(body, request);
@@ -47,7 +39,6 @@ public class SpaceUserCompatibilityController {
         return save(body, request);
     }
 
-    /** 移除成员：需要 spaceId 与 userId，规则同 /space/member/delete。 */
     @PostMapping("/delete")
     public BaseResponse<Boolean> delete(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null, ErrorCode.PARAMS_ERROR);
@@ -58,7 +49,6 @@ public class SpaceUserCompatibilityController {
         return ResultUtils.success(true);
     }
 
-    /** 成员列表（不分页）：批量查用户后组装 SpaceMemberVO。/list/page 与 GET /list 都转到这里。 */
     @PostMapping("/list")
     public BaseResponse<List<SpaceMemberVO>> list(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         Long spaceId = id(body == null ? null : body.get("spaceId"));
@@ -87,7 +77,6 @@ public class SpaceUserCompatibilityController {
         return list(body, request);
     }
 
-    /** 设置成员角色（不存在则加入），未传 spaceRole 时默认 viewer；目标用户必须存在。 */
     private BaseResponse<Boolean> save(Map<String, Object> body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null, ErrorCode.PARAMS_ERROR);
         Long spaceId = id(body.get("spaceId"));
@@ -109,7 +98,6 @@ public class SpaceUserCompatibilityController {
         return save(body, request);
     }
 
-    /** 把 JSON 中的数字或字符串 id 统一转成 Long（前端可能以字符串传大整数 id）。 */
     private static Long id(Object value) {
         if (value == null) return null;
         return value instanceof Number ? ((Number) value).longValue() : Long.valueOf(String.valueOf(value));

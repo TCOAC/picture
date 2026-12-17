@@ -28,11 +28,6 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 
-/**
- * 用户相关接口：注册、登录、登出、当前登录态、管理员增删改查，
- * 以及会员兑换码的签发与兑换。
- * 登录态由 sa-token 维护（Cookie 或请求头 satoken），会话可存内存或 Redis。
- */
 @RestController
 @RequestMapping("/user")
 public class UserController {
@@ -43,11 +38,6 @@ public class UserController {
     @Resource
     private VipCodeService vipCodeService;
 
-    /**
-     * 签发一次性会员兑换码（仅管理员）。返回明文码，后端只保存其 SHA-256。
-     *
-     * @param body durationDays 兑换后可增加的会员天数
-     */
     @PostMapping("/vip/issue")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<String> issueVipCode(@RequestBody VipCodeIssueRequest body, HttpServletRequest request) {
@@ -55,10 +45,6 @@ public class UserController {
         return ResultUtils.success(vipCodeService.issue(body.getDurationDays(), userService.getLoginUser(request).getId()));
     }
 
-    /**
-     * 兑换会员码：在会员剩余期限基础上累加天数。
-     * 同一码只能成功一次，并发兑换由数据库行锁与事务保证。
-     */
     @PostMapping("/exchange/vip")
     public BaseResponse<LoginUserVO> exchangeVip(@RequestBody VipExchangeRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null, ErrorCode.PARAMS_ERROR);
@@ -66,8 +52,7 @@ public class UserController {
     }
 
     /**
-     * 用户注册：账号、密码、确认密码的格式与长度校验在 Service 中完成，
-     * 成功后返回新用户 id，前端随后跳转登录。
+     * 用户注册
      */
     @PostMapping("/register")
     public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest) {
@@ -80,10 +65,6 @@ public class UserController {
     }
 
 
-    /**
-     * 获取当前登录用户（未登录返回错误，前端据此判断登录态）。
-     * 返回的是脱敏后的 LoginUserVO。
-     */
     @GetMapping("/get/login")
     public BaseResponse<LoginUserVO> getLoginUser(HttpServletRequest request) {
         User user = userService.getLoginUser(request);
@@ -91,10 +72,6 @@ public class UserController {
     }
 
 
-    /**
-     * 登录：校验账号密码后写入会话，返回包含角色、会员信息在内的 LoginUserVO。
-     * 旧版加盐 MD5 密码在登录成功时会自动升级为 BCrypt。
-     */
     @PostMapping("/login")
     public BaseResponse<LoginUserVO> userLogin(@RequestBody UserLoginRequest userLoginRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(userLoginRequest == null, ErrorCode.PARAMS_ERROR);
@@ -104,9 +81,6 @@ public class UserController {
         return ResultUtils.success(loginUserVO);
     }
 
-    /**
-     * 登出：清除服务端会话。
-     */
     @PostMapping("/logout")
     public BaseResponse<Boolean> userLogout(HttpServletRequest request) {
         ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);
@@ -114,9 +88,6 @@ public class UserController {
         return ResultUtils.success(result);
     }
 
-    /**
-     * 一个最小的管理员权限探针，用于验证 @AuthCheck 是否生效。
-     */
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @PostMapping("/admin")
     public BaseResponse<Boolean> adminAction() {
@@ -124,8 +95,7 @@ public class UserController {
     }
 
     /**
-     * 管理员创建用户：账号限 4-32 位字母数字下划线，初始密码强制 12-72 位，
-     * 密码以 BCrypt 保存。
+     * 创建用户
      */
     @PostMapping("/add")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
@@ -145,7 +115,7 @@ public class UserController {
     }
 
     /**
-     * 按 id 查询用户实体（仅管理员）。返回前清空密码字段。
+     * 根据 id 获取用户（仅管理员）
      */
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
@@ -158,7 +128,7 @@ public class UserController {
     }
 
     /**
-     * 查询用户公开信息（VO）：本人或管理员可查，其他人返回无权限。
+     * 根据 id 获取包装类
      */
     @GetMapping("/get/vo")
     public BaseResponse<UserVO> getUserVOById(long id,HttpServletRequest request) {
@@ -171,7 +141,7 @@ public class UserController {
     }
 
     /**
-     * 删除用户（仅管理员，逻辑删除）。
+     * 删除用户
      */
     @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
@@ -184,7 +154,7 @@ public class UserController {
     }
 
     /**
-     * 更新用户（仅管理员）。只更新请求中非空的字段。
+     * 更新用户
      */
     @PostMapping("/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
@@ -200,8 +170,7 @@ public class UserController {
     }
 
     /**
-     * 分页查询用户 VO 列表（仅管理员）。分页范围限定 1-100，
-     * 查询条件由 UserService.getQueryWrapper 统一构造（含逻辑删除过滤）。
+     * 分页获取用户封装列表（仅管理员）
      *
      * @param userQueryRequest 查询请求参数
      */

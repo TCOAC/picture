@@ -1,15 +1,8 @@
 <script setup lang="ts">
-/**
- * 图片裁剪弹窗，由图片详情页以 v-model:open 打开。
- * 在预览图上用 Pointer 事件框选保留区域，再用 Canvas 按比例裁切并重新上传；
- * 保存时调用 POST /api/picture/upload（multipart，携带原图 id、名称、分类与标签），
- * 成功后通过 saved 事件把新图片交还详情页并关闭弹窗。
- */
 import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { api, media, type Picture } from '@/api/gallery'
 
-// 裁剪框：用相对图片宽高的比例（0–1）表示，与预览尺寸无关
 interface Selection {
   x: number
   y: number
@@ -23,13 +16,11 @@ const emit = defineEmits<{
   saved: [picture: Picture]
 }>()
 
-// 选区、拖动起点、保存中状态；imageUrl 为原图的 /api/media 访问地址
 const selection = ref<Selection>({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
 const start = ref<{ x: number; y: number }>()
 const saving = ref(false)
 const imageUrl = computed(() => media(props.picture))
 
-/** 把指针位置换算成图片内 0–1 的相对坐标，并夹取到图片边界内。 */
 function point(event: PointerEvent) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
   return {
@@ -38,14 +29,12 @@ function point(event: PointerEvent) {
   }
 }
 
-/** 按下开始框选：记录起点、捕获指针（移出图片后仍能收到事件），并清空旧选区。 */
 function begin(event: PointerEvent) {
   start.value = point(event)
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   selection.value = { ...start.value, width: 0, height: 0 }
 }
 
-/** 拖动中实时更新选区：取起止点的左上角坐标与绝对宽高。 */
 function move(event: PointerEvent) {
   if (!start.value) return
   const end = point(event)
@@ -57,16 +46,11 @@ function move(event: PointerEvent) {
   }
 }
 
-/** 松开或取消指针时结束框选。 */
 function finish(event: PointerEvent) {
   move(event)
   start.value = undefined
 }
 
-/**
- * 校验选区后按比例裁切原图，转成 JPEG 重新上传到 /api/picture/upload。
- * 结果超过 2 MB 或浏览器不支持 Canvas 时提示错误，成功后触发 saved 并关闭弹窗。
- */
 async function save() {
   if (selection.value.width < 0.02 || selection.value.height < 0.02) {
     message.error('请拖选一个裁剪区域')

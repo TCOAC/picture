@@ -28,13 +28,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * PictureService 的实现：条件构造、VO 转换与审核流程。
+ * @author w
+ * @description 针对表【picture(图片)】的数据库操作Service实现
+ * @createDate 2026-09-10 17:46:47
  */
 @Service
 public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         implements PictureService {
 
-    /** 允许排序的字段白名单，防止前端传入任意列名造成 SQL 注入。 */
     private static final List<String> ALLOWED_SORT_FIELDS = Arrays.asList(
             "createTime", "updateTime", "editTime", "name", "picSize");
 
@@ -47,7 +48,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "查询参数不能为空");
         }
         QueryWrapper<Picture> queryWrapper = new QueryWrapper<>();
-        // 关键字同时匹配名称和简介，需要整体加括号，否则 OR 会破坏其他 AND 条件
         String searchText = StrUtil.trim(request.getSearchText());
         if (StrUtil.isNotBlank(searchText)) {
             queryWrapper.and(wrapper -> wrapper.like("name", searchText)
@@ -67,7 +67,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.le(request.getEndEditTime()!=null,"editTime",request.getEndEditTime());
         queryWrapper.like(StrUtil.isNotBlank(request.getTag()), "tags", request.getTag());
         queryWrapper.eq(request.getUserId() != null, "userId", request.getUserId());
-        // 空间过滤：默认「只查指定空间，未指定则只查公共图库」；管理端可传 includeAllSpaces 跨空间查询
         if (!Boolean.TRUE.equals(request.getIncludeAllSpaces())) {
             if (request.getSpaceId() == null) queryWrapper.isNull("spaceId");
             else queryWrapper.eq("spaceId", request.getSpaceId());
@@ -77,7 +76,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.eq(request.getReviewStatus() != null, "reviewStatus", request.getReviewStatus());
         queryWrapper.like(StrUtil.isNotBlank(request.getReviewMessage()), "reviewMessage", request.getReviewMessage());
         queryWrapper.eq(request.getReviewerId()!=null, "reviewerId", request.getReviewerId());
-        // 排序字段不在白名单内时回退到按创建时间倒序
         String sortField = request.getSortField();
         if (ALLOWED_SORT_FIELDS.contains(sortField)) {
             queryWrapper.orderBy(true, "ascend".equals(request.getSortOrder()), sortField);
@@ -96,7 +94,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (picture.getUserId() != null) {
             User user = userService.getById(picture.getUserId());
             pictureVO.setUser(userService.getUserVO(user));
-            // 返回给所有访问者的 VO 中不包含账号名，减少账号泄露面
             if(pictureVO.getUser()!=null)pictureVO.getUser().setUserAccount(null);
         }
         return pictureVO;
@@ -107,7 +104,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (pictureList == null || pictureList.isEmpty()) {
             return Collections.emptyList();
         }
-        // 一次查出所有上传者，避免每张图片单独查一次用户表（N+1）
         List<Long> userIds = pictureList.stream().map(Picture::getUserId).filter(id -> id != null).distinct().collect(Collectors.toList());
         Map<Long, UserVO> users = userService.listByIds(userIds).stream()
                 .map(userService::getUserVO).collect(Collectors.toMap(UserVO::getId, Function.identity(), (left, right) -> left));
@@ -121,7 +117,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Override
     public void fillReviewParams(Picture picture, User user) {
-        // 空间内图片不经过公共审核；管理员操作一律直接通过
         if (userService.isAdmin(user) || picture.getSpaceId()!=null) {
             picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
             picture.setReviewerId(user.getId());
@@ -139,7 +134,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     @Transactional(rollbackFor = Exception.class)
     public void doPictureReview(PictureReviewRequest request, User user) {
         if (!userService.isAdmin(user)) throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
-        // 只允许「通过 / 拒绝」，不允许把状态改回待审核
         PictureReviewStatusEnum status = request == null ? null : PictureReviewStatusEnum.getEnumByValue(request.getReviewStatus());
         if (request == null || request.getId() == null || request.getId() <= 0 || status == null
                 || status == PictureReviewStatusEnum.REVIEWING) {
@@ -150,7 +144,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         Picture oldPicture = getById(request.getId());
         if (oldPicture == null) throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "图片不存在");
-        // 状态未变化时直接拒绝，避免重复审核覆盖原审核人与时间
         if (status.getValue() == (oldPicture.getReviewStatus() == null ? 0 : oldPicture.getReviewStatus())) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "请勿重复审核");
         }

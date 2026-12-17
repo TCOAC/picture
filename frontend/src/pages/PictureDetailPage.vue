@@ -1,42 +1,22 @@
 <script setup lang="ts">
-/**
- * 图片详情页，路由 /picture/:id，可带 ?code= 分享码只读访问。
- * 支持信息编辑、分享链接生成/撤销、裁剪、旋转翻转、AI 编辑与 AI 扩图（任务式轮询）。
- * 团队空间图片可开启 WebSocket 实时协作（/api/ws/picture），同步编辑锁、旋转翻转与刷新事件。
- * 依赖接口：GET /api/picture/get/vo、/api/space/get/vo，POST /api/picture/edit|share|transform、/api/picture/ai/*。
- */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { api, media, size, status, type Picture } from '@/api/gallery'
 import { useLoginUserStore } from '@/store/loginUser'
 import ImageCropper from '@/components/ImageCropper.vue'
-// 路由与全局登录用户状态
 const route=useRoute(),router=useRouter(),store=useLoginUserStore()
-// 页面状态：图片详情、弹窗开关、AI 参数、分享链接、协作连接与心跳、本地预览的旋转/翻转，以及空间角色
 const picture=ref<Picture>(),busy=ref(false),editing=ref(false),sharing=ref(false),aiOpen=ref(false),outpaintOpen=ref(false),cropOpen=ref(false),aiPrompt=ref(''),outpaintPrompt=ref(''),outpaintScale=ref(1.5),shareUrl=ref(''),collab=ref<WebSocket>(),connected=ref(false),lock=ref(false),rotation=ref(0),flip=ref(false),note=ref(''),spaceRole=ref(''),spaceType=ref(0),heartbeat=ref<number>()
-// 编辑权限：空间图片要求空间角色为 admin/editor；公开图片要求本人或管理员
 const canEdit=computed(()=>picture.value && (picture.value.spaceId
   ? ['admin', 'editor'].includes(spaceRole.value)
   : store.loginUser.userRole === 'admin' || String(picture.value.userId) === String(store.loginUser.id)))
-// 编辑弹窗的表单副本（保存时再转成接口需要的结构）
 const form=ref({name:'',introduction:'',category:'',tags:''})
-/**
- * 加载图片详情并回填表单；带 code 时以分享码访问。
- * 若图片属于空间，再查一次 /api/space/get/vo 获取本人角色与空间类型，失败时降级为 viewer。
- */
 async function load(){try{const code=route.query.code;picture.value=await api<Picture>(`/picture/get/vo?id=${route.params.id}${code?`&code=${encodeURIComponent(String(code))}`:''}`,undefined,'GET');form.value={name:picture.value.name,introduction:picture.value.introduction||'',category:picture.value.category||'',tags:picture.value.tags.join(',')};spaceRole.value='';spaceType.value=0;if(picture.value.spaceId)try{const info=await api<{role:string;space:{spaceType:number}}>(`/space/get/vo?id=${picture.value.spaceId}`,undefined,'GET');spaceRole.value=info.role;spaceType.value=info.space.spaceType}catch{spaceRole.value='viewer'}}catch(e){message.error((e as Error).message)}}
-/** 保存名称、简介、分类与标签（/api/picture/edit）；公共图片编辑后会重新进入审核。 */
 async function save(){if(!picture.value)return;busy.value=true;try{await api('/picture/edit',{id:picture.value.id,...form.value,tags:form.value.tags.split(/[,，]/).map(x=>x.trim()).filter(Boolean)});message.success('已保存，公共图片将重新进入审核');editing.value=false;await load()}catch(e){message.error((e as Error).message)}finally{busy.value=false}}
-/** 生成分享码并拼出完整的分享页地址（/share/:code），弹窗展示。 */
 async function share(){if(!picture.value)return;busy.value=true;try{const code=await api<string>('/picture/share',{id:picture.value.id});shareUrl.value=`${location.origin}/share/${code}`;sharing.value=true}catch(e){message.error((e as Error).message)}finally{busy.value=false}}
-/** 撤销分享：清空后端的分享码与有效期，并关闭分享弹窗。 */
 async function revoke(){try{await api('/picture/share/revoke',{id:picture.value!.id});shareUrl.value='';sharing.value=false;message.success('分享链接已撤销')}catch(e){message.error((e as Error).message)}}
-// 复制分享链接；剪贴板不可用时退化为提示框展示地址
 async function copy(){try{await navigator.clipboard.writeText(shareUrl.value);message.success('已复制分享链接')}catch{message.info(shareUrl.value)}}
-/** 确认后删除图片（/api/picture/delete），成功返回「我的作品」。 */
 async function remove(){if(!picture.value||!window.confirm('删除这张图片？'))return;try{await api('/picture/delete',{id:picture.value.id});message.success('图片已删除');await router.push('/my')}catch(e){message.error((e as Error).message)}}
-// 下载原图：通过 /api/media 的 download=true 参数下载，分享访问时带上 code
 function download(){if(picture.value)window.location.href=media(picture.value,false,route.query.code as string||undefined,true)}
 async function connect(){if(!picture.value?.spaceId){message.info('实时协作仅在团队空间提供');return}const p=location.protocol==='https:'?'wss':'ws';collab.value=new WebSocket(`${p}://${location.host}/api/ws/picture?pictureId=${picture.value.id}`);collab.value.onopen=()=>{connected.value=true;collab.value?.send(JSON.stringify({type:'lock'}));heartbeat.value=window.setInterval(()=>collab.value?.send(JSON.stringify({type:'heartbeat'})),10000)};collab.value.onclose=()=>{connected.value=false;lock.value=false;if(heartbeat.value)window.clearInterval(heartbeat.value)};collab.value.onmessage=e=>{const x=JSON.parse(e.data);lock.value=x.type!=='busy'&&String(x.userId)===String(store.loginUser.id);note.value=x.type==='busy'?'另一位成员正在编辑':`成员 ${x.userId} 正在协作`;if(x.type==='transform'){rotation.value=x.rotation;flip.value=x.flip}if(x.type==='refresh')load()}}
 function transform(){rotation.value=(rotation.value+90)%360;collab.value?.send(JSON.stringify({type:'transform',rotation:rotation.value,flip:flip.value}))}
