@@ -261,7 +261,7 @@ public class PictureController {
         return ResultUtils.success(true);
     }
 
-    @PostMapping("/batch/edit")
+    @PostMapping({"/batch/edit", "/edit/batch"})
     @Transactional(rollbackFor = Exception.class)
     public BaseResponse<Integer> batchEdit(@RequestBody PictureBatchEditRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null || body.getIds() == null || body.getIds().isEmpty()
@@ -278,6 +278,7 @@ public class PictureController {
             if (StringUtils.hasText(body.getNameRule())) {
                 picture.setName(body.getNameRule().trim().replace("{序号}", String.valueOf(count + 1)));
             }
+            picture.setEditTime(new Date());
             validateMetadata(picture);
             pictureService.fillReviewParams(picture, user);
             ThrowUtils.throwIf(!pictureService.updateById(picture), ErrorCode.OPERATION_ERROR);
@@ -341,12 +342,13 @@ public class PictureController {
     public BaseResponse<PictureVO> transform(@RequestBody TransformRequest body,HttpServletRequest request)throws java.io.IOException{
         ThrowUtils.throwIf(body==null||body.getId()==null,ErrorCode.PARAMS_ERROR);
         User user=userService.getLoginUser(request);Picture p=pictureService.getOne(new QueryWrapper<Picture>().eq("id",body.getId()).last("FOR UPDATE"));
+        ThrowUtils.throwIf(p == null, ErrorCode.NOT_FOUND_ERROR);
         checkPictureEditPermission(p,user);
         String key=p.getUrl().substring(p.getUrl().lastIndexOf('/')+1);byte[] original=fileManager.read(key);
-        byte[] modified=fileManager.transform(original,body.getRotation()==null?90:body.getRotation(),Boolean.TRUE.equals(body.getFlip()),p.getPicFormat());
+        byte[] modified=fileManager.transform(original,body.getRotation()==null?90:body.getRotation(),Boolean.TRUE.equals(body.getFlip()),p.getPicFormat(), body.getZoom() == null ? 1 : body.getZoom());
         return uploadPicture(new com.example.picturebackend.manager.ByteArrayMultipartFile(modified,p.getName()+"."+p.getPicFormat()),p.getId(),p.getSpaceId(),p.getName(),p.getIntroduction(),p.getCategory(),p.getTags(),request);
     }
-    @lombok.Data public static class TransformRequest{private Long id;private Integer rotation;private Boolean flip;}
+    @lombok.Data public static class TransformRequest{private Long id;private Integer rotation;private Boolean flip;private Double zoom;}
 
     private void checkPictureEditPermission(Picture picture, User user) {
         locks.check(picture.getId(),user.getId());
@@ -407,6 +409,7 @@ public class PictureController {
 
     @lombok.Data
     public static class PictureBatchEditRequest {
+        @com.fasterxml.jackson.annotation.JsonAlias("pictureIdList")
         private List<Long> ids;
         private String category;
         private List<String> tags;

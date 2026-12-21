@@ -90,16 +90,27 @@ public class FileManager {
         return Files.readAllBytes(objectPath(root(),key));
     }
     public byte[] transform(byte[] source,int rotation,boolean flip,String format){
+        return transform(source, rotation, flip, format, 1.0);
+    }
+
+    public byte[] transform(byte[] source,int rotation,boolean flip,String format,double zoom){
+        ThrowUtils.throwIf(!Double.isFinite(zoom) || zoom < 0.25 || zoom > 3, ErrorCode.PARAMS_ERROR);
         try{
             ThrowUtils.throwIf(rotation%90!=0||Math.abs(rotation)>360,ErrorCode.PARAMS_ERROR);
             BufferedImage image=ImageIO.read(new ByteArrayInputStream(source));ThrowUtils.throwIf(image==null,ErrorCode.PARAMS_ERROR);
             int turns=((rotation%360)+360)%360;boolean swap=turns==90||turns==270;
-            BufferedImage out=new BufferedImage(swap?image.getHeight():image.getWidth(),swap?image.getWidth():image.getHeight(),
+            int width = Math.max(1, (int) Math.round(image.getWidth() * zoom));
+            int height = Math.max(1, (int) Math.round(image.getHeight() * zoom));
+            ThrowUtils.throwIf((long) width * height > 25_000_000L, ErrorCode.PARAMS_ERROR, "缩放后超过 2500 万像素");
+            BufferedImage out=new BufferedImage(swap ? height : width, swap ? width : height,
                     "jpg".equals(format)?BufferedImage.TYPE_INT_RGB:BufferedImage.TYPE_INT_ARGB);
             Graphics2D g=out.createGraphics();
             if("jpg".equals(format)){g.setColor(Color.WHITE);g.fillRect(0,0,out.getWidth(),out.getHeight());}
             g.translate(out.getWidth()/2.0,out.getHeight()/2.0);g.rotate(Math.toRadians(turns));g.scale(flip?-1:1,1);
-            g.drawImage(image,-image.getWidth()/2,-image.getHeight()/2,null);g.dispose();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.translate(-width / 2.0, -height / 2.0);
+            g.drawImage(image,0,0,width,height,null);
+            g.dispose();
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();ThrowUtils.throwIf(!ImageIO.write(out,format.equals("jpg")?"jpeg":format,bytes),ErrorCode.PARAMS_ERROR,"图片格式不支持编辑");return bytes.toByteArray();
         }catch(BusinessException e){throw e;}catch(Exception e){throw new BusinessException(ErrorCode.OPERATION_ERROR,"图片变换失败");}
     }

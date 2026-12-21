@@ -15,6 +15,7 @@ public class AiTaskVO implements Serializable {
     private volatile String status;
     private volatile String message;
     private volatile PictureVO result;
+    private volatile String preview;
     private Date createdAt;
     private volatile Date updatedAt;
     private static final long serialVersionUID = 1L;

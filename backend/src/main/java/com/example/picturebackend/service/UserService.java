@@ -52,7 +52,7 @@ public interface UserService extends IService<User> {
     /**
      * 用户登录态（session 中存储的 key）
      */
-    String USER_LOGIN_STATE = "user_login_state";
+    String USER_LOGIN_STATE = com.example.picturebackend.constant.UserConstant.USER_LOGIN_STATE;
 
 
     /**

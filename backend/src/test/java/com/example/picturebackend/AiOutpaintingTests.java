@@ -115,8 +115,9 @@ class AiOutpaintingTests {
         assertEquals("Bearer test-key", AUTH_HEADER.get());
     }
 
-    @Test
-    void createsAndPollsOutpaintingTask() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void createsAndPollsOutpaintingTask(boolean preview) throws Exception {
         User owner = new User();
         owner.setUserAccount("task_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20));
         owner.setUserPassword(users.getEncryptPassword("test-pass-123"));
@@ -134,7 +135,7 @@ class AiOutpaintingTests {
         String id = json.readTree(upload).get("data").get("id").asText();
         String created = mvc.perform(post("/picture/ai/outpaint/task").session(session)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"id\":\"" + id + "\",\"scale\":1.5}"))
+                        .content("{\"id\":\"" + id + "\",\"scale\":1.5,\"preview\":" + preview + "}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.taskId").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
@@ -151,7 +152,14 @@ class AiOutpaintingTests {
         }
         assertNotNull(state);
         assertEquals("SUCCEEDED", state.get("status").asText());
-        assertEquals(8, state.get("result").get("picWidth").asInt());
+        if (preview) {
+            byte[] result = java.util.Base64.getDecoder().decode(state.get("preview").asText());
+            assertEquals(8, ImageIO.read(new java.io.ByteArrayInputStream(result)).getWidth());
+            mvc.perform(get("/picture/get/vo").session(session).param("id", id))
+                    .andExpect(jsonPath("$.data.picWidth").value(4));
+        } else {
+            assertEquals(8, state.get("result").get("picWidth").asInt());
+        }
     }
 
     private static byte[] png(int width, int height) throws IOException {

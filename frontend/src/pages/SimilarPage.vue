@@ -20,7 +20,7 @@ async function loadSimilar() {
     externalAvailable.value = !source.spaceId && source.reviewStatus === 1
     const data = await api<{ records: Picture[]; searched: number; total: number }>(
       '/picture/search/similar',
-      { pictureId: route.params.id },
+      { pictureId: route.params.id, spaceId: source.spaceId },
     )
     pics.value = data.records
     note.value = `比较 ${data.searched} 张图片（共 ${data.total} 张）`

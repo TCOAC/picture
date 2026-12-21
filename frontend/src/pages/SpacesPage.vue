@@ -13,14 +13,18 @@ const saving = ref(false)
 const createOpen = ref(false)
 const settingsOpen = ref(false)
 const membersOpen = ref(false)
-const createForm = reactive({ spaceName: '', spaceType: 0 })
+const levels = ref<{ value: number; text: string; maxSize: string; maxCount: string }[]>([])
+const createForm = reactive({ spaceName: '', spaceType: 0, spaceLevel: 0 })
 const editName = ref('')
 const memberAccount = ref('')
 const memberRole = ref('editor')
 
 const hasPersonalSpace = computed(() => spaces.value.some((space) => space.spaceType === 0))
-const hasOwnedTeamSpace = computed(() => spaces.value.some((space) =>
-  space.spaceType === 1 && String(space.userId) === String(store.loginUser.id)))
+const hasOwnedTeamSpace = computed(() =>
+  spaces.value.some(
+    (space) => space.spaceType === 1 && String(space.userId) === String(store.loginUser.id),
+  ),
+)
 const canManage = (space: Space) => space.role === 'admin' || store.loginUser.userRole === 'admin'
 
 async function loadSpaces() {
@@ -36,6 +40,7 @@ async function loadSpaces() {
 
 function openCreate(spaceType: number) {
   createForm.spaceName = ''
+  createForm.spaceLevel = 0
   createForm.spaceType = spaceType
   createOpen.value = true
 }
@@ -50,6 +55,7 @@ async function createSpace() {
     await api('/space/add', {
       spaceName: createForm.spaceName.trim(),
       spaceType: createForm.spaceType,
+      spaceLevel: createForm.spaceLevel,
     })
     createOpen.value = false
     message.success('空间已创建')
@@ -160,7 +166,23 @@ async function removeMember(member: Member) {
   }
 }
 
-onMounted(loadSpaces)
+async function leave(space: Space) {
+  try {
+    await api('/space/member/leave', { id: space.id })
+    message.success('已退出团队')
+    await loadSpaces()
+  } catch (cause) {
+    message.error((cause as Error).message)
+  }
+}
+onMounted(async () => {
+  void loadSpaces()
+  try {
+    levels.value = await api<typeof levels.value>('/space/list/level', undefined, 'GET')
+  } catch (cause) {
+    message.error((cause as Error).message)
+  }
+})
 </script>
 
 <template>
@@ -171,62 +193,142 @@ onMounted(loadSpaces)
   </div>
   <div class="space-actions">
     <a-button :disabled="hasPersonalSpace" @click="openCreate(0)">＋ 新建个人空间</a-button>
-    <a-button type="primary" :disabled="hasOwnedTeamSpace" @click="openCreate(1)">＋ 新建团队空间</a-button>
+    <a-button type="primary" :disabled="hasOwnedTeamSpace" @click="openCreate(1)"
+      >＋ 新建团队空间</a-button
+    >
   </div>
   <a-spin :spinning="loading">
     <div class="spaces-grid">
       <article v-for="space in spaces" :key="space.id" class="space-card">
         <div class="space-symbol">{{ space.spaceType === 1 ? '✦' : '▤' }}</div>
-        <span class="eyebrow">{{ space.spaceType === 1 ? 'TEAM SPACE' : 'PERSONAL SPACE' }} · LEVEL {{ space.spaceLevel }}</span>
+        <span class="eyebrow"
+          >{{ space.spaceType === 1 ? 'TEAM SPACE' : 'PERSONAL SPACE' }} · LEVEL
+          {{ space.spaceLevel }}</span
+        >
         <h2>{{ space.spaceName }}</h2>
         <p>{{ space.totalCount }} 张图片 · {{ size(space.totalSize) }} 已用 · {{ space.role }}</p>
         <div class="space-progress">
-          <span :style="{ width: Math.min(100, Number(space.totalSize) / Math.max(1, Number(space.maxSize)) * 100) + '%' }" />
+          <span
+            :style="{
+              width:
+                Math.min(
+                  100,
+                  (Number(space.totalSize) / Math.max(1, Number(space.maxSize))) * 100,
+                ) + '%',
+            }"
+          />
         </div>
         <a-space wrap>
-          <RouterLink :to="'/space/' + space.id"><a-button type="primary">打开图库</a-button></RouterLink>
+          <RouterLink :to="'/space/' + space.id"
+            ><a-button type="primary">打开图库</a-button></RouterLink
+          >
           <a-button v-if="space.spaceType === 1" @click="openMembers(space)">团队成员</a-button>
           <RouterLink :to="'/analysis?spaceId=' + space.id"><a-button>分析</a-button></RouterLink>
           <a-button v-if="canManage(space)" @click="openSettings(space)">设置</a-button>
+          <a-popconfirm
+            v-if="space.spaceType === 1 && String(space.userId) !== String(store.loginUser.id)"
+            title="退出后需重新邀请才能访问，确定退出吗？"
+            @confirm="leave(space)"
+          >
+            <a-button danger>退出团队</a-button>
+          </a-popconfirm>
         </a-space>
       </article>
     </div>
-    <a-empty v-if="!loading && !spaces.length" description="还没有空间。创建一个，开始整理你的图库吧。" />
+    <a-empty
+      v-if="!loading && !spaces.length"
+      description="还没有空间。创建一个，开始整理你的图库吧。"
+    />
   </a-spin>
 
-  <a-modal v-model:open="createOpen" :title="createForm.spaceType === 1 ? '新建团队空间' : '新建个人空间'" :confirm-loading="saving" @ok="createSpace">
+  <a-modal
+    v-model:open="createOpen"
+    :title="createForm.spaceType === 1 ? '新建团队空间' : '新建个人空间'"
+    :confirm-loading="saving"
+    @ok="createSpace"
+  >
     <a-form layout="vertical">
-      <a-form-item label="空间名称"><a-input v-model:value="createForm.spaceName" :maxlength="128" placeholder="输入空间名称" /></a-form-item>
+      <a-form-item label="空间名称"
+        ><a-input v-model:value="createForm.spaceName" :maxlength="128" placeholder="输入空间名称"
+      /></a-form-item>
+      <a-form-item label="空间级别">
+        <a-radio-group v-model:value="createForm.spaceLevel">
+          <div v-for="level in levels" :key="level.value">
+            <a-radio
+              :value="level.value"
+              :disabled="level.value !== 0 && store.loginUser.userRole !== 'admin'"
+            >
+              {{ level.text }} · {{ level.maxCount }} 张 · {{ size(level.maxSize) }}
+            </a-radio>
+          </div>
+        </a-radio-group>
+        <p v-if="store.loginUser.userRole !== 'admin'" class="muted">升级配额请联系管理员。</p>
+      </a-form-item>
     </a-form>
   </a-modal>
 
-  <a-modal v-model:open="settingsOpen" title="空间设置" :confirm-loading="saving" @ok="saveSettings">
+  <a-modal
+    v-model:open="settingsOpen"
+    title="空间设置"
+    :confirm-loading="saving"
+    @ok="saveSettings"
+  >
     <a-form layout="vertical">
-      <a-form-item label="空间名称"><a-input v-model:value="editName" :maxlength="128" /></a-form-item>
+      <a-form-item label="空间名称"
+        ><a-input v-model:value="editName" :maxlength="128"
+      /></a-form-item>
     </a-form>
-    <a-popconfirm title="只能删除空空间。确定删除吗？" ok-text="删除" cancel-text="取消" @confirm="deleteSpace">
+    <a-popconfirm
+      title="只能删除空空间。确定删除吗？"
+      ok-text="删除"
+      cancel-text="取消"
+      @confirm="deleteSpace"
+    >
       <a-button danger :loading="saving">删除空间</a-button>
     </a-popconfirm>
   </a-modal>
 
-  <a-modal v-model:open="membersOpen" :title="(currentSpace?.spaceName || '') + ' · 团队成员'" :footer="null" width="640px">
+  <a-modal
+    v-model:open="membersOpen"
+    :title="(currentSpace?.spaceName || '') + ' · 团队成员'"
+    :footer="null"
+    width="640px"
+  >
     <a-form v-if="currentSpace && canManage(currentSpace)" layout="inline" class="member-form">
-      <a-form-item><a-input v-model:value="memberAccount" placeholder="成员登录账号" aria-label="成员登录账号" /></a-form-item>
+      <a-form-item
+        ><a-input
+          v-model:value="memberAccount"
+          placeholder="成员登录账号"
+          aria-label="成员登录账号"
+      /></a-form-item>
       <a-form-item>
-        <a-select v-model:value="memberRole" aria-label="成员权限" style="width: 110px" :options="[
-          { label: '查看', value: 'viewer' },
-          { label: '编辑', value: 'editor' },
-          { label: '管理', value: 'admin' },
-        ]" />
+        <a-select
+          v-model:value="memberRole"
+          aria-label="成员权限"
+          style="width: 110px"
+          :options="[
+            { label: '查看', value: 'viewer' },
+            { label: '编辑', value: 'editor' },
+            { label: '管理', value: 'admin' },
+          ]"
+        />
       </a-form-item>
-      <a-form-item><a-button type="primary" :loading="saving" @click="addMember">添加成员</a-button></a-form-item>
+      <a-form-item
+        ><a-button type="primary" :loading="saving" @click="addMember"
+          >添加成员</a-button
+        ></a-form-item
+      >
     </a-form>
     <a-list :data-source="members" class="member-list">
       <template #renderItem="{ item }">
         <a-list-item>
           <template #actions>
             <a-select
-              v-if="currentSpace && canManage(currentSpace) && String(item.userId) !== String(currentSpace.userId)"
+              v-if="
+                currentSpace &&
+                canManage(currentSpace) &&
+                String(item.userId) !== String(currentSpace.userId)
+              "
               :value="item.spaceRole"
               aria-label="调整成员权限"
               style="width: 100px"
@@ -238,16 +340,25 @@ onMounted(loadSpaces)
               @change="updateRole(item, String($event))"
             />
             <a-popconfirm
-              v-if="currentSpace && canManage(currentSpace) && String(item.userId) !== String(currentSpace.userId)"
+              v-if="
+                currentSpace &&
+                canManage(currentSpace) &&
+                String(item.userId) !== String(currentSpace.userId)
+              "
               title="确定移除这位成员吗？"
               ok-text="移除"
               cancel-text="取消"
               @confirm="removeMember(item)"
-            ><a class="danger-action">移除</a></a-popconfirm>
+              ><a class="danger-action">移除</a></a-popconfirm
+            >
           </template>
           <a-list-item-meta :description="'用户 ID ' + item.userId">
             <template #title>{{ item.userName || '用户 ' + item.userId }}</template>
-            <template #avatar><a-avatar :src="item.userAvatar">{{ (item.userName || '用').slice(0, 1) }}</a-avatar></template>
+            <template #avatar
+              ><a-avatar :src="item.userAvatar">{{
+                (item.userName || '用').slice(0, 1)
+              }}</a-avatar></template
+            >
           </a-list-item-meta>
           <a-tag v-if="String(item.userId) === String(currentSpace?.userId)">创建者</a-tag>
         </a-list-item>
@@ -257,7 +368,14 @@ onMounted(loadSpaces)
 </template>
 
 <style scoped>
-.member-form { margin-bottom: 20px; }
-.member-list { max-height: 420px; overflow-y: auto; }
-.danger-action { color: #c94c4c; }
+.member-form {
+  margin-bottom: 20px;
+}
+.member-list {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.danger-action {
+  color: #c94c4c;
+}
 </style>

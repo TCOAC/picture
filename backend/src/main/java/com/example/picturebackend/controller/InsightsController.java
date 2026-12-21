@@ -72,9 +72,11 @@ public class InsightsController {
 
     private double distance(int a,int b){int r=(a>>16&255)-(b>>16&255),g=(a>>8&255)-(b>>8&255),bl=(a&255)-(b&255);return r*r+g*g+bl*bl;}
     @GetMapping("/space/analyze")
-    public BaseResponse<Map<String,Object>> analyze(@RequestParam(required=false) Long spaceId,HttpServletRequest request){
+    public BaseResponse<Map<String,Object>> analyze(@RequestParam(required=false) Long spaceId, @RequestParam(defaultValue="false") boolean queryPublic, HttpServletRequest request){
         QueryWrapper<Picture> q;
-        if(spaceId==null){ThrowUtils.throwIf(!users.isAdmin(users.getLoginUser(request)),ErrorCode.NO_AUTH_ERROR);q=new QueryWrapper<>();}
+        if(spaceId==null){ThrowUtils.throwIf(!users.isAdmin(users.getLoginUser(request)),ErrorCode.NO_AUTH_ERROR);q=new QueryWrapper<>();
+            if (queryPublic) q.isNull("spaceId").eq("reviewStatus", 1);
+        }
         else{spaces.check(spaceId,users.getLoginUser(request),"read");q=new QueryWrapper<Picture>().eq("spaceId",spaceId);}
         Map<String,Object> data=new LinkedHashMap<>();
         data.put("summary",pictures.getBaseMapper().selectMaps(q.clone().select("COUNT(*) AS pictureCount","COALESCE(SUM(picSize),0) AS totalSize","COALESCE(SUM(viewCount),0) AS views","COALESCE(SUM(downloadCount),0) AS downloads")).get(0));
@@ -117,7 +119,7 @@ public class InsightsController {
             return item;
         }).collect(Collectors.toList()));
         data.put("analyzedPictures", samples.size());
-        if (spaceId == null) data.put("spaceRank", spaceMapper.selectList(new QueryWrapper<Space>()
+        if (spaceId == null && !queryPublic) data.put("spaceRank", spaceMapper.selectList(new QueryWrapper<Space>()
                 .orderByDesc("totalSize").last("LIMIT 10")));
         if(spaceId!=null)data.put("space",spaces.require(spaceId));return ResultUtils.success(data);
     }

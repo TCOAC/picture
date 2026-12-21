@@ -47,3 +47,19 @@ docker compose up --build
 ## 验证
 
 后端测试在 `backend/` 目录执行 `mvn test`。前端构建和测试命令见 [前端说明](frontend/README.md)。
+
+## 功能验证
+
+- 在图库的高级筛选里组合标签、宽高、名称和编辑时间。管理员可在上传页按关键词采集 1 到 30 张图片，或按网页、链接采集。关键词会发送到 Bing，结果受网络和图片来源限制。仅导入有权使用的图片。
+- 在团队空间邀请另一名成员并设置编辑权限。双方进入同一张图片并开启协作，一方旋转或缩放，另一方同步预览。退出协作后可交接编辑权。分享弹窗提供二维码和可撤销的链接。
+- 空间分析支持配额、分类、标签、体积、上传趋势。管理员可在全站分析中切换到公共图库。
+- 在后端设置 `AI_IMAGE_API_URL`、`AI_IMAGE_API_KEY`、`AI_IMAGE_MODEL` 对接兼容 Images Edits 的服务。扩图选择倍数后先生成预览，点击“应用结果”才会覆盖原图。外部以图搜图需要开启 `IMAGE_SEARCH_ENABLED` 并配置可公开访问的 `IMAGE_SEARCH_PUBLIC_BASE_URL`。
+
+### 双账号协作测试
+
+前后端启动后，在仓库根目录执行以下命令。测试会在当前数据库中创建两个随机账号、一个团队空间和一张图片，检查锁冲突、变换同步、接手和保存。
+
+```powershell
+python -m pip install requests Pillow websocket-client
+python backend/tests/team_collaboration.py
+```

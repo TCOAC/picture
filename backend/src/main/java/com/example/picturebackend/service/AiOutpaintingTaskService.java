@@ -10,21 +10,23 @@ import com.example.picturebackend.model.vo.AiTaskVO;
 import com.example.picturebackend.model.vo.PictureVO;
 import org.springframework.stereotype.Service;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
 
 @Service
 public class AiOutpaintingTaskService {
     private final AiImageController aiImageController;
     private final PictureService pictures;
-    private final Map<String, AiTaskVO> tasks = new ConcurrentHashMap<>();
+    private final Map<String, AiTaskVO> tasks = Caffeine.newBuilder()
+            .maximumSize(64).expireAfterWrite(15, TimeUnit.MINUTES).<String, AiTaskVO>build().asMap();
 
     public AiOutpaintingTaskService(AiImageController aiImageController, PictureService pictures) {
         this.aiImageController = aiImageController;
         this.pictures = pictures;
     }
 
-    public AiTaskVO create(Long pictureId, double scale, String prompt, User user) {
+    public AiTaskVO create(Long pictureId, double scale, String prompt, User user, boolean preview) {
         if (pictureId == null || user == null || !Double.isFinite(scale) || scale < 1.1 || scale > 2.0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "扩图参数不合法");
         }
@@ -39,7 +41,7 @@ public class AiOutpaintingTaskService {
         task.setCreatedAt(new Date());
         task.setUpdatedAt(task.getCreatedAt());
         tasks.put(taskId, task);
-        CompletableFuture.runAsync(() -> run(taskId, pictureId, scale, prompt, user));
+        CompletableFuture.runAsync(() -> run(taskId, pictureId, scale, prompt, user, preview));
         return copy(task);
     }
 
@@ -54,12 +56,17 @@ public class AiOutpaintingTaskService {
         return copy(task);
     }
 
-    public void run(String taskId, Long pictureId, double scale, String prompt, User user) {
+    private void run(String taskId, Long pictureId, double scale, String prompt, User user, boolean preview) {
         AiTaskVO task = tasks.get(taskId);
         if (task == null) return;
         task.setStatus("RUNNING");
         task.setUpdatedAt(new Date());
         try {
+            if (preview) {
+                task.setPreview(aiImageController.preview(pictureId, scale, prompt, user));
+                task.setStatus("SUCCEEDED");
+                return;
+            }
             AiImageController.OutpaintRequest body = new AiImageController.OutpaintRequest();
             body.setId(pictureId);
             body.setScale(scale);
@@ -68,8 +75,8 @@ public class AiOutpaintingTaskService {
             if (response.getCode() != 0) {
                 throw new BusinessException(response.getCode(), response.getMessage());
             }
-            task.setStatus("SUCCEEDED");
             task.setResult(response.getData());
+            task.setStatus("SUCCEEDED");
         } catch (BusinessException e) {
             task.setStatus("FAILED");
             task.setMessage(e.getMessage());
@@ -77,6 +84,7 @@ public class AiOutpaintingTaskService {
         } catch (Exception e) {
             task.setStatus("FAILED");
             task.setMessage("扩图任务失败");
+        } finally {
             task.setUpdatedAt(new Date());
         }
     }
@@ -89,6 +97,7 @@ public class AiOutpaintingTaskService {
         copy.setStatus(source.getStatus());
         copy.setMessage(source.getMessage());
         copy.setResult(source.getResult());
+        copy.setPreview(source.getPreview());
         copy.setCreatedAt(source.getCreatedAt());
         copy.setUpdatedAt(source.getUpdatedAt());
         return copy;

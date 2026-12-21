@@ -56,6 +56,19 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.eq(StrUtil.isNotBlank(request.getCategory()), "category", request.getCategory());
         queryWrapper.like(StrUtil.isNotBlank(request.getName()), "name", request.getName());
         queryWrapper.like(StrUtil.isNotBlank(request.getIntroduction()), "introduction", request.getIntroduction());
+        queryWrapper.eq(request.getId() != null, "id", request.getId())
+                .eq(request.getPicWidth() != null, "picWidth", request.getPicWidth())
+                .eq(request.getPicHeight() != null, "picHeight", request.getPicHeight())
+                .eq(request.getPicSize() != null, "picSize", request.getPicSize())
+                .eq(request.getPicScale() != null, "picScale", request.getPicScale());
+        if (request.getTags() != null) {
+            if (request.getTags().size() > 10) throw new BusinessException(ErrorCode.PARAMS_ERROR, "最多查询 10 个标签");
+            for (String tag : request.getTags()) {
+                if (StrUtil.isBlank(tag)) continue;
+                String token = cn.hutool.json.JSONUtil.toJsonStr(Collections.singletonList(tag.trim()));
+                queryWrapper.apply("LOCATE({0}, tags) > 0", token.substring(1, token.length() - 1));
+            }
+        }
         queryWrapper.ge(request.getMinWidth()!=null,"picWidth",request.getMinWidth());
         queryWrapper.ge(request.getMinHeight()!=null,"picHeight",request.getMinHeight());
         queryWrapper.le(request.getMaxWidth()!=null,"picWidth",request.getMaxWidth());
