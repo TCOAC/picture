@@ -26,6 +26,7 @@ public class SpaceController {
     private final UserService users;
 
     @Data public static class SpaceRequest {
+        private Long maxSize; private Long maxCount;
         private Long id; private Long spaceId; private String spaceName; private Integer spaceType; private Integer spaceLevel;
         private Long userId; private String userAccount; private String spaceRole;
     }
@@ -73,6 +74,19 @@ public class SpaceController {
         return ResultUtils.success(spaces.mine(users.getLoginUser(request)));
     }
 
+    @GetMapping("/get")
+    public BaseResponse<Space> getForAdmin(@RequestParam Long id, HttpServletRequest request) {
+        ThrowUtils.throwIf(!spaces.isAdmin(users.getLoginUser(request)), ErrorCode.NO_AUTH_ERROR);
+        return ResultUtils.success(spaces.require(id));
+    }
+
+    @PostMapping("/update")
+    @Transactional(rollbackFor = Exception.class)
+    public BaseResponse<Boolean> update(@RequestBody SpaceRequest body, HttpServletRequest request) {
+        ThrowUtils.throwIf(!spaces.isAdmin(users.getLoginUser(request)), ErrorCode.NO_AUTH_ERROR);
+        return edit(body, request);
+    }
+
     @GetMapping("/get/vo")
     public BaseResponse<Map<String,Object>> get(@RequestParam Long id, HttpServletRequest request) {
         User user = users.getLoginUser(request); spaces.check(id, user, "read");
@@ -115,7 +129,8 @@ public class SpaceController {
     public BaseResponse<Boolean> edit(@RequestBody SpaceRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body==null||body.getId()==null,ErrorCode.PARAMS_ERROR);
         User user = users.getLoginUser(request); spaces.check(body.getId(), user, "admin");
-        Space space = spaces.require(body.getId());
+        Space space = mapper.selectOne(new QueryWrapper<Space>().eq("id", body.getId()).last("FOR UPDATE"));
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
         if (body.getSpaceName() != null) {
             ThrowUtils.throwIf(body.getSpaceName().trim().isEmpty() || body.getSpaceName().length()>128, ErrorCode.PARAMS_ERROR);
             space.setSpaceName(body.getSpaceName().trim());
@@ -125,6 +140,15 @@ public class SpaceController {
             int level=body.getSpaceLevel(); ThrowUtils.throwIf(level<0 || level>2, ErrorCode.PARAMS_ERROR);
             space.setSpaceLevel(level); space.setMaxSize(quota(level)*1024*1024);
             space.setMaxCount(quota(level));
+        }
+        if (body.getMaxSize() != null || body.getMaxCount() != null) {
+            ThrowUtils.throwIf(!spaces.isAdmin(user), ErrorCode.NO_AUTH_ERROR, "配额由管理员配置");
+            if (body.getMaxSize() != null) space.setMaxSize(body.getMaxSize());
+            if (body.getMaxCount() != null) space.setMaxCount(body.getMaxCount());
+            ThrowUtils.throwIf(space.getMaxSize() < 1 || space.getMaxCount() < 1,
+                    ErrorCode.PARAMS_ERROR, "配额必须为正数");
+        }
+        if (body.getSpaceLevel() != null || body.getMaxSize() != null || body.getMaxCount() != null) {
             ThrowUtils.throwIf(space.getTotalSize()>space.getMaxSize() || space.getTotalCount()>space.getMaxCount(), ErrorCode.PARAMS_ERROR, "新配额小于已用容量");
         }
         return ResultUtils.success(mapper.updateById(space)==1);

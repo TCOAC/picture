@@ -9,7 +9,7 @@ const error = ref('')
 const search = ref('')
 const editing = ref<Space>()
 const editorOpen = ref(false)
-const form = reactive({ spaceName: '', spaceLevel: 0 })
+const form = reactive({ spaceName: '', spaceLevel: 0, maxCount: 100, sizeMiB: 100 })
 
 const current = ref(1)
 const total = ref(0)
@@ -44,16 +44,24 @@ function openEditor(space: Space) {
   editing.value = space
   form.spaceName = space.spaceName
   form.spaceLevel = space.spaceLevel
+  form.maxCount = Number(space.maxCount)
+  form.sizeMiB = Number(space.maxSize) / 1048576
   editorOpen.value = true
 }
 
 async function save() {
   if (!editing.value) return
+  const maxSize = Math.round(form.sizeMiB * 1048576)
+  if (!Number.isSafeInteger(form.maxCount) || form.maxCount < 1 || !Number.isSafeInteger(maxSize) || maxSize < 1) {
+    message.warning('请填写有效的容量和图片数量')
+    return
+  }
   try {
     await api('/space/edit', {
       id: editing.value.id,
       spaceName: form.spaceName,
       spaceLevel: form.spaceLevel,
+      maxCount: form.maxCount, maxSize,
     })
     editorOpen.value = false
     message.success('空间已更新')
@@ -125,12 +133,19 @@ onMounted(load)
       <a-form-item label="空间等级">
         <a-select
           v-model:value="form.spaceLevel"
+          @change="form.sizeMiB = form.maxCount = 100 * 10 ** form.spaceLevel"
           :options="[
             { label: '普通版', value: 0 },
             { label: '专业版', value: 1 },
             { label: '旗舰版', value: 2 },
           ]"
         />
+      </a-form-item>
+      <a-form-item label="图片数量上限">
+        <a-input-number v-model:value="form.maxCount" :min="1" :precision="0" />
+      </a-form-item>
+      <a-form-item label="存储上限（MiB）">
+        <a-input-number v-model:value="form.sizeMiB" :min="1" />
       </a-form-item>
     </a-form>
   </a-modal>

@@ -119,7 +119,7 @@ public class PictureController {
     }
 
     /** Public gallery: only approved images outside private/team spaces are visible. */
-    @PostMapping("/list/page/vo")
+    @PostMapping({"/list/page/vo", "/list/page/vo/cache"})
     public BaseResponse<Page<PictureVO>> listPictureVOByPage(@RequestBody PictureQueryRequest queryRequest) {
         ThrowUtils.throwIf(queryRequest == null, ErrorCode.PARAMS_ERROR, "查询参数不能为空");
         queryRequest.setSpaceId(null);
@@ -142,7 +142,7 @@ public class PictureController {
     }
 
     /** Moderation view, including private/team pictures and every review state. */
-    @PostMapping("/admin/list/page/vo")
+    @PostMapping({"/admin/list/page/vo", "/list/page"})
     @com.example.picturebackend.annotation.AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<PictureVO>> listAllPictureVOByPage(@RequestBody PictureQueryRequest queryRequest) {
         ThrowUtils.throwIf(queryRequest == null, ErrorCode.PARAMS_ERROR);
@@ -164,6 +164,20 @@ public class PictureController {
         Page<PictureVO> resultPage = new Page<>(current, pageSize, picturePage.getTotal());
         resultPage.setRecords(pictureService.getPictureVOList(picturePage.getRecords()));
         return resultPage;
+    }
+
+    @GetMapping("/get")
+    @com.example.picturebackend.annotation.AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Picture> getForAdmin(@RequestParam long id) {
+        Picture picture = pictureService.getById(id);
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
+        return ResultUtils.success(picture);
+    }
+
+    @PostMapping("/update")
+    @com.example.picturebackend.annotation.AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Boolean> updateForAdmin(@RequestBody PictureUploadRequest body, HttpServletRequest request) {
+        return editPicture(body, request);
     }
 
     @GetMapping("/get/vo")

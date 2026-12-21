@@ -64,6 +64,27 @@ class GalleryAuthorizationTests {
         String response=mvc.perform(req.session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         return json.readTree(response).get("data");
     }
+    @Test void onlyPlatformAdminCanSetCustomQuotas() throws Exception {
+        User owner = user("user");
+        Space team = spaces.create("Team", 1, owner);
+        MockHttpSession member = session(owner);
+        MockHttpSession admin = session(user("admin"));
+        String payload = json.createObjectNode().put("id", team.getId())
+                .put("maxCount", 51).put("maxSize", 52428800).toString();
+        mvc.perform(post("/space/edit").session(member).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(jsonPath("$.code").value(40101));
+        assertEquals(100L, spaces.require(team.getId()).getMaxCount());
+        mvc.perform(post("/space/update").session(admin).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(jsonPath("$.code").value(0));
+        assertEquals(51L, spaces.require(team.getId()).getMaxCount());
+        assertEquals(52428800L, spaces.require(team.getId()).getMaxSize());
+        upload(member, team.getId());
+        String small = json.createObjectNode().put("id", team.getId()).put("maxSize", 1).toString();
+        mvc.perform(post("/space/update").session(admin).contentType(MediaType.APPLICATION_JSON).content(small))
+                .andExpect(jsonPath("$.code").value(40000));
+        assertEquals(52428800L, spaces.require(team.getId()).getMaxSize());
+    }
+
     @Test void spaceCreationAllowsOneOfEachTypeAndSetsExpectedQuotas() throws Exception {
         User owner = user("user");
         User admin = user("admin");
