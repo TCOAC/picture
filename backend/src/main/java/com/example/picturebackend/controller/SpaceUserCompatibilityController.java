@@ -49,6 +49,23 @@ public class SpaceUserCompatibilityController {
         return ResultUtils.success(true);
     }
 
+    @PostMapping("/get")
+    public BaseResponse<SpaceUser> get(@RequestBody SpaceUser query, HttpServletRequest request) {
+        ThrowUtils.throwIf(query.getSpaceId() == null || query.getUserId() == null, ErrorCode.PARAMS_ERROR);
+        spaces.check(query.getSpaceId(), users.getLoginUser(request), "admin");
+        SpaceUser member = members.selectOne(new QueryWrapper<SpaceUser>()
+                .eq("spaceId", query.getSpaceId()).eq("userId", query.getUserId()));
+        ThrowUtils.throwIf(member == null, ErrorCode.NOT_FOUND_ERROR);
+        return ResultUtils.success(member);
+    }
+
+    @PostMapping("/list/my")
+    public BaseResponse<List<com.example.picturebackend.model.entity.Space>> myTeams(HttpServletRequest request) {
+        return ResultUtils.success(spaces.mine(users.getLoginUser(request)).stream()
+                .filter(space -> Integer.valueOf(1).equals(space.getSpaceType()))
+                .collect(java.util.stream.Collectors.toList()));
+    }
+
     @PostMapping("/list")
     public BaseResponse<List<SpaceMemberVO>> list(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         Long spaceId = id(body == null ? null : body.get("spaceId"));
