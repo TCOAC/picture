@@ -6,7 +6,7 @@ import { checkAccess } from '@/access/checkAccess'
 /**
  * 全局权限校验
  */
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to) => {
   const loginUserStore = useLoginUserStore()
   let loginUser = loginUserStore.loginUser
   // 如果之前没登录过，自动登录（等后端返回后再往下走）
@@ -20,14 +20,12 @@ router.beforeEach(async (to, from, next) => {
   if (needAccess !== ACCESS_ENUM.NOT_LOGIN) {
     // 没登录 → 踢去登录页
     if (!loginUser || !loginUser.userRole || loginUser.userRole === ACCESS_ENUM.NOT_LOGIN) {
-      next(`/user/login?redirect=${to.fullPath}`)
-      return
+      return { path: '/user/login', query: { redirect: to.fullPath } }
     }
     // 登录了但权限不够 → 踢去无权限页
     if (!checkAccess(loginUser, needAccess)) {
-      next('/noAuth')
-      return
+      return '/noAuth'
     }
   }
-  next()
+  return true
 })

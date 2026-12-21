@@ -32,7 +32,7 @@ public class AiImageController {
     @Value("${app.ai.api-key:}")private String apiKey;
     @Value("${app.ai.model:}")private String model;
     @Data public static class EditRequest {private Long id;private String prompt;}
-    @Data public static class OutpaintRequest {private Long id;private String prompt;private Double scale;}
+    @Data public static class OutpaintRequest {private Long id;private String prompt;private Double scale;private boolean preview;}
     @PostMapping("/edit")
     public BaseResponse<PictureVO> edit(@RequestBody EditRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null || body.getId() == null || !StringUtils.hasText(body.getPrompt())
@@ -71,7 +71,7 @@ public class AiImageController {
                 ErrorCode.PARAMS_ERROR, "扩图参数不完整");
         User user = users.getLoginUser(request);
         access.edit(pictures.getById(body.getId()), user);
-        return ResultUtils.success(tasks.create(body.getId(), body.getScale(), body.getPrompt(), user));
+        return ResultUtils.success(tasks.create(body.getId(), body.getScale(), body.getPrompt(), user, body.isPreview()));
     }
 
     @GetMapping("/outpaint/task")
@@ -99,6 +99,20 @@ public class AiImageController {
         }
     }
 
+    public String preview(Long id, double scale, String prompt, User user) {
+        Picture picture = editablePicture(id, user);
+        ThrowUtils.throwIf(prompt != null && prompt.length() > 500, ErrorCode.PARAMS_ERROR, "补充描述过长");
+        try {
+            OutpaintingCanvas canvas = OutpaintingCanvas.from(files.read(storageKey(picture)), scale);
+            String instruction = "Extend this image naturally into the transparent border. Preserve the original center.";
+            byte[] output = requestImage(picture, instruction + (prompt == null ? "" : " " + prompt), canvas);
+            ThrowUtils.throwIf(output.length > 2 * 1024 * 1024, ErrorCode.OPERATION_ERROR, "扩图结果超过 2 MB");
+            return Base64.getEncoder().encodeToString(output);
+        } catch (java.io.IOException e) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "原图读取失败");
+        }
+    }
+
     private Picture editablePicture(Long id, User user) {
         Picture picture = pictures.getById(id);
         access.edit(picture, user);
@@ -111,6 +125,13 @@ public class AiImageController {
 
     private BaseResponse<PictureVO> generate(Picture picture, String prompt, OutpaintingCanvas canvas,
                                              User user) {
+        byte[] output = requestImage(picture, prompt, canvas);
+        return pictureController.uploadPictureForUser(new ByteArrayMultipartFile(output, picture.getName() + ".png"),
+                picture.getId(), picture.getSpaceId(), picture.getName(), picture.getIntroduction(),
+                picture.getCategory(), picture.getTags(), user);
+    }
+
+    private byte[] requestImage(Picture picture, String prompt, OutpaintingCanvas canvas) {
         ThrowUtils.throwIf(!StringUtils.hasText(endpoint) || !StringUtils.hasText(apiKey)
                 || !StringUtils.hasText(model), ErrorCode.OPERATION_ERROR,
                 "AI 图片服务尚未配置；请设置 AI_IMAGE_API_URL、AI_IMAGE_API_KEY 和 AI_IMAGE_MODEL");
@@ -149,11 +170,7 @@ public class AiImageController {
             } else {
                 throw new BusinessException(ErrorCode.OPERATION_ERROR, "AI 服务返回格式不受支持");
             }
-            String format = item.get("output_format") instanceof String
-                    ? (String) item.get("output_format") : "png";
-            return pictureController.uploadPictureForUser(new ByteArrayMultipartFile(output, picture.getName() + "." + format),
-                    picture.getId(), picture.getSpaceId(), picture.getName(), picture.getIntroduction(),
-                    picture.getCategory(), picture.getTags(), user);
+            return output;
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {

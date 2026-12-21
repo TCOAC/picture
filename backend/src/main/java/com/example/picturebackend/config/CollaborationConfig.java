@@ -20,6 +20,7 @@ import javax.servlet.http.HttpSession;
 @Configuration
 @EnableWebSocket
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class CollaborationConfig implements WebSocketConfigurer {
     private final PictureService pictures;private final UserService users;private final PictureAccess access;private final CollaborationLocks locks;private final CollaborationEventQueue queue;private final ObjectMapper json;
     private final SpaceDomainService spaces;
@@ -49,7 +50,9 @@ public class CollaborationConfig implements WebSocketConfigurer {
         private User authorize(WebSocketSession session){
             HttpSession http=(HttpSession)session.getAttributes().get("httpSession");
             Object state=http.getAttribute(com.example.picturebackend.constant.UserConstant.USER_LOGIN_STATE);
-            if(state==null)throw new IllegalStateException();
+            if (!(state instanceof User) || !Objects.equals(((User) state).getId(), session.getAttributes().get("userId"))) {
+                throw new IllegalStateException("Login session expired");
+            }
             User user=users.getById((Long)session.getAttributes().get("userId"));
             access.edit(pictures.getById((Long)session.getAttributes().get("pictureId")),user);return user;
         }
@@ -57,6 +60,7 @@ public class CollaborationConfig implements WebSocketConfigurer {
             queue.publish(() -> processMessage(session, message));
         }
         private void processMessage(WebSocketSession session,TextMessage message){
+            if (!session.isOpen()) return;
             try{
                 User user=authorize(session);Long id=(Long)session.getAttributes().get("pictureId");
                 JsonNode input=json.readTree(message.getPayload());String type=input.path("type").asText();
@@ -64,7 +68,17 @@ public class CollaborationConfig implements WebSocketConfigurer {
                 if(!Arrays.asList("lock","heartbeat","transform","refresh").contains(type))return;
                 boolean granted=locks.acquire(id,user.getId());
                 Map<String,Object> event=new LinkedHashMap<>();event.put("type",granted?type:"busy");event.put("userId",user.getId());
-                if(granted && "transform".equals(type)){
+                // A rejected lock request belongs only to its sender.
+                if (!granted) {
+                    synchronized (session) {
+                        session.sendMessage(new TextMessage(json.writeValueAsString(event)));
+                    }
+                    return;
+                }
+                if ("transform".equals(type)) {
+                    double zoom = input.path("zoom").asDouble(1);
+                    if (!Double.isFinite(zoom) || zoom < 0.25 || zoom > 3) return;
+                    event.put("zoom", zoom);
                     int rotation=input.path("rotation").asInt();if(rotation%90!=0 || Math.abs(rotation)>360)return;
                     event.put("rotation",rotation);event.put("flip",input.path("flip").asBoolean());
                 }
@@ -72,7 +86,9 @@ public class CollaborationConfig implements WebSocketConfigurer {
                 for(WebSocketSession peer:rooms.getOrDefault(id,Collections.emptySet())){
                     try{authorize(peer);synchronized(peer){if(peer.isOpen())peer.sendMessage(output);}}catch(Exception e){peer.close(CloseStatus.POLICY_VIOLATION);}
                 }
-            }catch(Exception e){try{session.close(CloseStatus.POLICY_VIOLATION);}catch(Exception ignored){}}
+            }catch(Exception e){
+                log.warn("Collaboration message rejected: {}", e.toString());
+                try{session.close(CloseStatus.POLICY_VIOLATION);}catch(Exception ignored){}}
         }
         public void afterConnectionClosed(WebSocketSession session,CloseStatus status){
             Long id=(Long)session.getAttributes().get("pictureId");Set<WebSocketSession> room=rooms.get(id);

@@ -13,6 +13,12 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
 
     private String searchText;
 
+    private Long id;
+    private Integer picWidth;
+    private Integer picHeight;
+    private Long picSize;
+    private Double picScale;
+    private java.util.List<String> tags;
     private String category;
     private String name;
     private String introduction;

@@ -64,6 +64,25 @@ class GalleryAuthorizationTests {
         String response=mvc.perform(req.session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         return json.readTree(response).get("data");
     }
+    @Test void exactSearchCombinesTagsAndDimensionsAfterTransformation() throws Exception {
+        User owner = user("user");
+        MockHttpSession login = session(owner);
+        Space team = spaces.create("Art", 1, owner);
+        String id = upload(login, team.getId()).get("id").asText();
+        mvc.perform(post("/picture/edit/batch").session(login).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pictureIdList\":[\"" + id + "\"],\"tags\":[\"sea\",\"sky\"]}"))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post("/picture/transform").session(login).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"id\":\"" + id + "\",\"rotation\":270,\"zoom\":2}"))
+                .andExpect(jsonPath("$.data.picWidth").value(6))
+                .andExpect(jsonPath("$.data.picHeight").value(8));
+        for (String token : new String[]{"sea", "se"}) {
+            mvc.perform(post("/picture/space/list/page/vo").session(login).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"spaceId\":\"" + team.getId() + "\",\"tags\":[\"" + token + "\",\"sky\"],\"picHeight\":8,\"picWidth\":6}"))
+                    .andExpect(jsonPath("$.data.records.length()").value(token.equals("sea") ? 1 : 0));
+        }
+    }
+
     @Test void onlyPlatformAdminCanSetCustomQuotas() throws Exception {
         User owner = user("user");
         Space team = spaces.create("Team", 1, owner);
