@@ -50,7 +50,7 @@ public class CollaborationConfig implements WebSocketConfigurer {
         private User authorize(WebSocketSession session){
             HttpSession http=(HttpSession)session.getAttributes().get("httpSession");
             Object state=http.getAttribute(com.example.picturebackend.constant.UserConstant.USER_LOGIN_STATE);
-            if (!(state instanceof User) || !Objects.equals(((User) state).getId(), session.getAttributes().get("userId"))) {
+            if (!(state instanceof Long) || !Objects.equals(state, session.getAttributes().get("userId"))) {
                 throw new IllegalStateException("Login session expired");
             }
             User user=users.getById((Long)session.getAttributes().get("userId"));
