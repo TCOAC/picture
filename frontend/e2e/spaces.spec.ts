@@ -16,7 +16,7 @@ test('team owner invites a member and changes access', async ({ page }) => {
   const invitations: Array<{ id: string; userAccount?: string; userId?: string; spaceRole: string }> = []
   let invited = false
 
-  await page.route('**/api/**', async (route) => {
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/user/get/login')) {
       await route.fulfill({ json: { code: 0, data: { id: '1', userRole: 'user', userName: '创建者' } } })
@@ -41,7 +41,9 @@ test('team owner invites a member and changes access', async ({ page }) => {
     }
   })
 
-  await page.goto('/space')
+  // Without a selected space, open the space picker instead of admin-only statistics.
+  await page.goto('/analysis')
+  await expect(page).toHaveURL(/\/space$/)
   await expect(page.getByRole('button', { name: '＋ 新建团队空间' })).toBeDisabled()
   await page.getByRole('button', { name: '团队成员' }).click()
   await expect(page.getByRole('dialog').getByRole('heading', { name: '创建者' })).toBeVisible()
