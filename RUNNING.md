@@ -1,6 +1,19 @@
 # picture 运行指南
 
-## 本地启动（Windows PowerShell）
+## Windows 一键启动
+
+双击仓库根目录的 [start-picture.cmd](start-picture.cmd)。脚本启动后端和前端，健康检查通过后打开 [Picture](http://127.0.0.1:5173/)。双击 [stop-picture.cmd](stop-picture.cmd) 关闭服务并保留数据。已运行时可重复启动。
+
+```powershell
+.\start-picture.cmd --no-open  # 只启动服务
+.\stop-picture.cmd
+```
+
+需要 Python 3 和 psutil（`python -m pip install psutil`）、JDK 21、Maven 3.9、Node.js 24 和 MySQL 8 工具。请将 `mysqld`、`mysql`、`mysqladmin` 加入 PATH。
+
+新检出的仓库默认在 `.local-demo` 下初始化演示 MySQL（13307），只导入本项目的表。已有 `local-launch.json` 时，优先使用其中的 `data_dir` 和 `mysql_port`。首次启动会在依赖缺失时运行 `npm ci`。日志也在演示数据目录中。默认使用本地存储，不依赖 Redis。
+
+## 手动启动（使用自备数据库）
 
 准备 JDK 21、Maven 3.9、Node.js 24 和运行中的 MySQL 8（3306）。本地文件存储可直接使用。Redis、COS 和 AI 图片接口可按需配置。 以下两个终端都从仓库根目录打开。
 

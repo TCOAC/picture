@@ -1,4 +1,7 @@
 # Local configuration and credentials
+/.local-demo/
+/local-launch.json
+/scripts/__pycache__/
 .env
 .env.*
 !.env.example
