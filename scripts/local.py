@@ -40,7 +40,7 @@ def startup_lock():
     # Serialize setup/shutdown when two shortcuts use the same data directory.
     DATA.mkdir(parents=True, exist_ok=True)
     with (DATA / "launcher.lock").open("a+b") as lock:
-        deadline = time.monotonic() + 300
+        deadline = time.monotonic() + 900
         waiting = False
         while True:
             lock.seek(0)
@@ -222,13 +222,29 @@ def maven():
     return str(exe)
 
 
+def ensure_frontend(web):
+    # npm may unpack vite.js long before it finishes installing the other packages.
+    modules = web / "node_modules"
+    installed = modules / ".package-lock.json"
+    required = ("vite/bin/vite.js", "vue/package.json", "ant-design-vue/package.json")
+    if (
+        installed.is_file()
+        and installed.stat().st_mtime_ns >= (web / "package-lock.json").stat().st_mtime_ns
+        and all((modules / path).is_file() for path in required)
+    ):
+        return
+    if owner(APP + "-web"):
+        raise RuntimeError("Frontend dependencies changed. Stop the project before restarting.")
+    print("Installing frontend dependencies (npm ci). This can take several minutes...")
+    subprocess.run(["npm.cmd", "ci"], cwd=web, check=True)
+
+
 def start_services():
     check_ports(PORTS)
     web = ROOT / "frontend"
     java = java_environment()
     mvn = maven()
-    if not (web / "node_modules/vite/bin/vite.js").is_file():
-        subprocess.run(["npm.cmd", "ci"], cwd=web, check=True)
+    ensure_frontend(web)
     password = database()
     url = (
         f"jdbc:mysql://{HOST}:{MYSQL_PORT}/{DATABASE}?useUnicode=true&characterEncoding=utf8"

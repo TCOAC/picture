@@ -3,12 +3,5 @@ import BasicLayout from '@/layouts/BasicLayout.vue'
 </script>
 
 <template>
-  <div id="app">
-    <BasicLayout />
-  </div>
+  <BasicLayout />
 </template>
-
-<style>
-#app {
-}
-</style>

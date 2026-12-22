@@ -4,7 +4,7 @@ Vue 3、TypeScript、Vite 和 Ant Design Vue。页面包括公共图库、上传
 
 ## 本地开发
 
-需要 Node.js 22.18+ 或 24.12+。前端依赖后端接口，**先按后端仓库 `picture-backend/README.md` 的「本地运行」初始化 MySQL 并启动后端**（端口 `8123`），再启动前端。
+需要 Node.js 22.18+ 或 24.12+。在 Windows 上可直接使用[仓库根目录的启动脚本](../RUNNING.md)。如需单独调试前端，先按[手动启动指南](../RUNNING.md#手动启动使用自备数据库)初始化 MySQL 并启动后端（端口 `8123`），再启动前端。
 
 ### 1. 安装依赖
 
@@ -47,6 +47,7 @@ $env:VITE_API_ORIGIN = 'http://192.168.1.10:8123'; npm run dev
 ```powershell
 npm run type-check
 npm run build
+npm run test:unit -- --run
 npm run test:e2e
 ```
 

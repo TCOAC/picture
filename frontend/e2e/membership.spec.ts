@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('administrator issues a code and redeems it', async ({ page }) => {
   const code = 'VIP-0123456789ABCDEF0123456789ABCDEF'
-  await page.route('**/api/**', async (route) => {
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const url = route.request().url()
     if (url.includes('/user/get/login')) {
       await route.fulfill({ json: { code: 0, data: { id: '1', userRole: 'admin', userName: '管理员' } } })

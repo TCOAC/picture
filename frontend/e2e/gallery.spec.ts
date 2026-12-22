@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('public gallery opens and exposes its search and upload entry points', async ({ page }) => {
-  await page.route('**/api/**', async (route) => {
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     if (route.request().url().includes('/user/get/login')) {
       await route.fulfill({ json: { code: 40100, message: '未登录' } })
     } else if (route.request().url().includes('/picture/tag_category')) {

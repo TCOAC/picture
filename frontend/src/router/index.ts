@@ -30,7 +30,12 @@ const router = createRouter({
     { path: '/share/:code', component: SharePage },
     { path: '/space', component: SpacesPage, meta: { access: ACCESS_ENUM.USER } },
     { path: '/space/:id', component: GalleryPage, meta: { access: ACCESS_ENUM.USER } },
-    { path: '/analysis', component: AnalysisPage, meta: { access: ACCESS_ENUM.USER } },
+    {
+      path: '/analysis',
+      component: AnalysisPage,
+      meta: { access: ACCESS_ENUM.USER },
+      beforeEnter: (to) => (to.query.spaceId ? true : '/space'),
+    },
     { path: '/membership', component: MembershipPage, meta: { access: ACCESS_ENUM.USER } },
     { path: '/admin/analysis', component: AnalysisPage, meta: { access: ACCESS_ENUM.ADMIN } },
     { path: '/similar/:id', component: SimilarPage },
