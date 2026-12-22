@@ -34,6 +34,10 @@ class PictureBackendApplicationTests {
         MockHttpSession session=(MockHttpSession)mvc.perform(post("/user/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userAccount\":\"gallery_user\",\"userPassword\":\"gallery-pass-123\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andReturn().getRequest().getSession(false);
+        Object loginState = session.getAttribute(com.example.picturebackend.constant.UserConstant.USER_LOGIN_STATE);
+        org.junit.jupiter.api.Assertions.assertEquals(Long.valueOf(userId), loginState);
+        mvc.perform(get("/user/get/login").session(session))
+                .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.id").value(userId));
         byte[] png=java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ2kAAAAASUVORK5CYII=");
         mvc.perform(multipart("/picture/upload").file(new MockMultipartFile("file","pixel.png","image/png",png)).session(session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.reviewStatus").value(0));

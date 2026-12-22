@@ -120,7 +120,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if(!user.getUserPassword().startsWith("$2")){user.setUserPassword(getEncryptPassword(userPassword));updateById(user);}
         if(request.getSession(false)!=null)request.getSession(false).invalidate();
         // 3. 记录用户的登录态
-        request.getSession().setAttribute(USER_LOGIN_STATE, user);
+        // Redis 会话只保存用户 ID，避免序列化整个用户及其敏感字段。
+        request.getSession().setAttribute(USER_LOGIN_STATE, user.getId());
         LoginUserVO result = this.getLoginUserVO(user);
         result.setToken(saTokenAuthService.login(user.getId()));
         if (StrUtil.isBlank(result.getToken())) {
@@ -134,20 +135,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         // 先判断是否已登录
         Object userObj = request.getSession(false) == null ? null :
                 request.getSession(false).getAttribute(USER_LOGIN_STATE);
-        User currentUser = userObj instanceof User ? (User) userObj : null;
-        if (currentUser == null || currentUser.getId() == null) {
-            Long tokenUserId = saTokenAuthService.resolve();
-            if (tokenUserId == null) {
-                tokenUserId = loginTokenService.resolve(readToken(request));
-            }
-            currentUser = tokenUserId == null ? null : this.getById(tokenUserId);
-        }
-        if (currentUser == null || currentUser.getId() == null) {
-            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
-        }
-        // 从数据库查询（追求性能的话可以注释，直接返回上述结果）
-        long userId = currentUser.getId();
-        currentUser = this.getById(userId);
+        Long userId = userObj instanceof Long ? (Long) userObj : null;
+        if (userId == null) userId = saTokenAuthService.resolve();
+        if (userId == null) userId = loginTokenService.resolve(readToken(request));
+        User currentUser = userId == null ? null : this.getById(userId);
         if (currentUser == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
