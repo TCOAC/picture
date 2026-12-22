@@ -43,19 +43,19 @@ Redis 需要密码时，在启动前设置 `REDIS_PASSWORD`。独立的 Cookie �
 <details>
 <summary>AI 编辑与扩图</summary>
 
-1. 在 [OpenAI 项目控制台](https://platform.openai.com/api-keys) 创建 API Key，确认项目有[图片编辑接口](https://developers.openai.com/api/reference/resources/images/methods/edit)的权限和额度。其他兼容服务需支持 multipart 上传 `image` 和 `mask`，并返回 `data[0].b64_json` 或 `data[0].url`。
-2. 在仓库根目录的 PowerShell 中执行以下命令，按提示输入密钥。若服务正在运行，请先停止。示例仅在当前终端及其子进程生效。
+1. 在[阿里云百炼北京控制台](https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key)创建 API Key，确认该业务空间能调用[万相图像编辑 `wanx2.1-imageedit`](https://help.aliyun.com/zh/model-studio/wanx-image-edit-api-reference)。可复用 AI Code Forge 的同一把 Key。
+2. 如果已配置 `DASHSCOPE_API_KEY`，直接重启后端即可。也可在仓库根目录用 PowerShell 临时设置，已运行时请先停止服务。
 
 ```powershell
-$env:AI_IMAGE_API_URL = 'https://api.openai.com/v1/images/edits'
-$env:AI_IMAGE_MODEL = 'gpt-image-2.6-flare'
-$env:AI_IMAGE_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'API Key' -AsSecureString)).Password
+$env:DASHSCOPE_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'DashScope API Key' -AsSecureString)).Password
 .\start-picture.cmd
 ```
 
-3. 上传一张允许发送给服务商的测试图片，在详情页选择“AI 扩图”。检查预览后再点“应用结果”。生成预览也可能计费。
+3. 上传一张宽高各为 512 至 4096 像素、大小不超过 2 MB 的测试图。在详情页选择“AI 编辑”并输入指令，成功后会替换原图。“AI 扩图”先生成预览，点击“应用结果”才会替换原图。
 
-如果已有本地配置，核对 `backend/config/application-local.yml` 和 `backend/src/main/resources/application-local.yml` 中的 `app.ai.image-api-url`、`app.ai.model` 和 `app.ai.api-key`。这两个文件均由 Git 忽略。已在本地文件中指定的值可能覆盖上述环境变量引用。
+后端会把原图和描述发给百炼，无需公开图片或配置 COS。请只使用允许上传的内容。生成预览也可能计费。
+
+已有 Images Edits 服务地址时，默认保留旧服务。设置 `AI_IMAGE_PROVIDER=dashscope` 可指定百炼。要继续使用兼容服务，请配置 `AI_IMAGE_PROVIDER=compatible`、`AI_IMAGE_API_URL`、`AI_IMAGE_API_KEY` 和 `AI_IMAGE_MODEL`。请勿把百炼 Key 填入第三方服务配置。
 
 </details>
 
