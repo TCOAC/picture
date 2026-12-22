@@ -233,7 +233,7 @@ async function saveTransform() {
   }
 }
 async function aiEdit() {
-  if (!picture.value) return
+  if (!picture.value || busy.value) return
   busy.value = true
   try {
     picture.value = await api<Picture>('/picture/ai/edit', {
@@ -442,7 +442,7 @@ onBeforeUnmount(disconnect)
           ><a-button type="primary" @click="copy">复制链接</a-button></template
         ></a-modal
       >
-      <a-modal v-model:open="aiOpen" title="AI 图片编辑" @ok="aiEdit"
+      <a-modal v-model:open="aiOpen" title="AI 图片编辑" :confirm-loading="busy" @ok="aiEdit"
         ><p class="muted">描述你希望如何改变这张图片。编辑结果会替换当前图片。</p>
         <a-textarea
           v-model:value="aiPrompt"
@@ -451,8 +451,7 @@ onBeforeUnmount(disconnect)
           placeholder="例如：将天空变成金色日落，保持画面构图不变"
         />
         <p class="muted">
-          此功能需要配置兼容 OpenAI Images Edits API
-          的服务。提交后，当前图片和描述会发送到站点配置的模型服务。
+          图片和描述会发送给模型服务。编辑成功将替换原图。百炼要求原图宽高均为 512 至 4096 像素。
         </p></a-modal
       >
       <a-modal
@@ -475,6 +474,7 @@ onBeforeUnmount(disconnect)
           <a-button :disabled="busy" @click="clearPreview">重新设置</a-button>
         </div>
         <a-form v-else layout="vertical">
+          <p>生成预览会将图片发送给模型服务，可能计费。点击“应用结果”后才会替换原图。百炼要求原图宽高均为 512 至 4096 像素。</p>
           <a-form-item label="画布倍数">
             <a-select
               v-model:value="outpaintScale"

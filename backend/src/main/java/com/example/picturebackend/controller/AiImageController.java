@@ -25,6 +25,8 @@ import java.util.*;
 public class AiImageController {
     private final PictureService pictures;private final UserService users;private final PictureAccess access;
     private final FileManager files;private final RemoteImageFetcher fetcher;private final PictureController pictureController;
+    private final DashScopeImageClient dashScope;
+    @Value("${app.ai.provider:auto}") private String provider;
     @javax.annotation.Resource
     @Lazy
     private com.example.picturebackend.service.AiOutpaintingTaskService tasks;
@@ -44,24 +46,7 @@ public class AiImageController {
 
     @PostMapping("/outpaint")
     public BaseResponse<PictureVO> outpaint(@RequestBody OutpaintRequest body, HttpServletRequest request) {
-        ThrowUtils.throwIf(body == null || body.getId() == null || body.getScale() == null
-                || !Double.isFinite(body.getScale()) || body.getScale() < 1.1 || body.getScale() > 2.0
-                || body.getPrompt() != null && body.getPrompt().length() > 500,
-                ErrorCode.PARAMS_ERROR, "扩图参数不合法");
-        User user = users.getLoginUser(request);
-        Picture picture = editablePicture(body.getId(), user);
-        String prompt = "Extend this image naturally into the transparent border. Preserve the original center.";
-        if (StringUtils.hasText(body.getPrompt())) {
-            prompt += " " + body.getPrompt().trim();
-        }
-        try {
-            OutpaintingCanvas canvas = OutpaintingCanvas.from(files.read(storageKey(picture)), body.getScale());
-            return generate(picture, prompt, canvas, user);
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "原图读取失败");
-        }
+        return outpaintForTask(body, users.getLoginUser(request));
     }
 
     @PostMapping("/outpaint/task")
@@ -87,30 +72,15 @@ public class AiImageController {
                 || body.getPrompt() != null && body.getPrompt().length() > 500,
                 ErrorCode.PARAMS_ERROR, "扩图参数不合法");
         Picture picture = editablePicture(body.getId(), user);
-        String prompt = "Extend this image naturally into the transparent border. Preserve the original center.";
-        if (StringUtils.hasText(body.getPrompt())) prompt += " " + body.getPrompt().trim();
-        try {
-            OutpaintingCanvas canvas = OutpaintingCanvas.from(files.read(storageKey(picture)), body.getScale());
-            return generate(picture, prompt, canvas, user);
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "原图读取失败");
-        }
+        return generate(picture, body.getPrompt(), body.getScale(), user);
     }
 
     public String preview(Long id, double scale, String prompt, User user) {
         Picture picture = editablePicture(id, user);
         ThrowUtils.throwIf(prompt != null && prompt.length() > 500, ErrorCode.PARAMS_ERROR, "补充描述过长");
-        try {
-            OutpaintingCanvas canvas = OutpaintingCanvas.from(files.read(storageKey(picture)), scale);
-            String instruction = "Extend this image naturally into the transparent border. Preserve the original center.";
-            byte[] output = requestImage(picture, instruction + (prompt == null ? "" : " " + prompt), canvas);
-            ThrowUtils.throwIf(output.length > 2 * 1024 * 1024, ErrorCode.OPERATION_ERROR, "扩图结果超过 2 MB");
-            return Base64.getEncoder().encodeToString(output);
-        } catch (java.io.IOException e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "原图读取失败");
-        }
+        byte[] output = requestImage(picture, prompt, scale);
+        ThrowUtils.throwIf(output.length > 2 * 1024 * 1024, ErrorCode.OPERATION_ERROR, "扩图结果超过 2 MB");
+        return Base64.getEncoder().encodeToString(output);
     }
 
     private Picture editablePicture(Long id, User user) {
@@ -123,20 +93,40 @@ public class AiImageController {
         return picture.getUrl().substring(picture.getUrl().lastIndexOf('/') + 1);
     }
 
-    private BaseResponse<PictureVO> generate(Picture picture, String prompt, OutpaintingCanvas canvas,
+    private BaseResponse<PictureVO> generate(Picture picture, String prompt, Double scale,
                                              User user) {
-        byte[] output = requestImage(picture, prompt, canvas);
+        byte[] output = requestImage(picture, prompt, scale);
         return pictureController.uploadPictureForUser(new ByteArrayMultipartFile(output, picture.getName() + ".png"),
                 picture.getId(), picture.getSpaceId(), picture.getName(), picture.getIntroduction(),
                 picture.getCategory(), picture.getTags(), user);
     }
 
-    private byte[] requestImage(Picture picture, String prompt, OutpaintingCanvas canvas) {
-        ThrowUtils.throwIf(!StringUtils.hasText(endpoint) || !StringUtils.hasText(apiKey)
-                || !StringUtils.hasText(model), ErrorCode.OPERATION_ERROR,
-                "AI 图片服务尚未配置；请设置 AI_IMAGE_API_URL、AI_IMAGE_API_KEY 和 AI_IMAGE_MODEL");
+    private byte[] requestImage(Picture picture, String prompt, Double scale) {
+        boolean bailian = "dashscope".equalsIgnoreCase(provider);
+        if ("auto".equalsIgnoreCase(provider)) {
+            bailian = dashScope.configured() && !StringUtils.hasText(endpoint);
+        } else if (!bailian && !"compatible".equalsIgnoreCase(provider)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "不支持的 AI 图片服务配置");
+        }
+        if (!bailian && (!StringUtils.hasText(endpoint) || !StringUtils.hasText(apiKey)
+                || !StringUtils.hasText(model))) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "请配置百炼 DASHSCOPE_API_KEY 或完整的 Images Edits 服务");
+        }
+        byte[] original;
         try {
-            byte[] image = canvas == null ? files.read(storageKey(picture)) : canvas.getImage();
+            original = files.read(storageKey(picture));
+        } catch (java.io.IOException e) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "原图读取失败");
+        }
+        if (bailian) return dashScope.generate(picture, original, prompt, scale);
+
+        OutpaintingCanvas canvas = scale == null ? null : OutpaintingCanvas.from(original, scale);
+        if (canvas != null) {
+            prompt = "Extend this image naturally into the transparent border. Preserve the original center."
+                    + (StringUtils.hasText(prompt) ? " " + prompt.trim() : "");
+        }
+        try {
+            byte[] image = canvas == null ? original : canvas.getImage();
             MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
             form.add("model", model);
             form.add("prompt", prompt);
