@@ -69,6 +69,19 @@ docker compose -f docker-compose.yml -f compose.prebuilt.yml up -d
 
 用 `docker compose logs --tail 80 backend` 查看日志。重新构建前执行 `docker compose -f docker-compose.yml -f compose.prebuilt.yml down`，停止后保留数据库和上传文件。也可直接运行 `docker compose up -d --build`，由 Dockerfile 在容器内编译源码。
 
+### 在 Docker 中验证百炼图片服务
+
+在本机私有的 `.env` 里设置 `DASHSCOPE_API_KEY`，再设置 `AI_IMAGE_PROVIDER=dashscope`。两个项目可以使用同一个北京地域的百炼 Key。只在后端配置。不要放入前端环境变量、源码或示例文件。更新私有配置后，在仓库根目录运行以下命令。
+
+```powershell
+docker compose -f docker-compose.yml -f compose.prebuilt.yml up -d --force-recreate backend frontend
+```
+
+1. 新建测试空间并上传一张可替换的 PNG 或 JPEG，宽高都应在 512 至 4096 像素之间。图片及提示词将提交给百炼，成功调用可能计费。
+2. 打开「AI 编辑」，指定要修改的物体和目标颜色。保存后重新打开图片，确认修改已写入。模型可能调整邻近细节，需要逐像素控制时用「精确改色」。
+3. 选择 1.5 倍扩图。先查看预览，确认详情仍展示原图，再点击「应用结果」。例如 768×640 的测试图扩图后应为 1152×960。刷新后检查尺寸和显示内容。
+4. 接口调用方可使用 `POST /api/picture/ai/outpaint` 同步保存，或使用 `POST /api/picture/ai/outpaint/task` 提交异步任务。异步参数 `preview=true` 仅返回预览，省略或设为 `false` 会直接更新图片。用 `GET /api/picture/ai/outpaint/task?taskId=…` 查看任务结果。
+
 ## 团队空间动态分表
 
 默认关闭。在 Docker 的 `.env` 或手动启动后端的环境变量中设置以下两项，再重建后端容器或重启所有后端实例。数据库账户需有建表权限。
