@@ -13,6 +13,8 @@
 
 按[运行指南](RUNNING.md)准备依赖后，在仓库根目录双击 [start-picture.cmd](start-picture.cmd)。脚本会启动演示数据库和前后端，检查通过后自动打开[云图库](http://127.0.0.1:5173/)。双击 [stop-picture.cmd](stop-picture.cmd) 停止服务并保留数据。
 
+[Docker 部署](RUNNING.md#docker-部署) · [团队空间动态分表](RUNNING.md#团队空间动态分表) · [相似图片检索](RUNNING.md#相似图片检索)
+
 ## Redis 登录与缓存
 
 默认使用本地会话，无需 Redis。已修复启用 Redis 后登录返回 HTTP 500 的问题。会话只保存用户 ID，后端按 ID 加载用户，WebSocket 协作也按同一 ID 校验身份。升级后若旧会话失效，重新登录即可。

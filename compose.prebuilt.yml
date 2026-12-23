@@ -1,0 +1,14 @@
+services:
+  backend:
+    build: !reset null
+    image: eclipse-temurin:21-jre
+    working_dir: /app
+    command: ["java", "-Xmx384m", "-XX:ActiveProcessorCount=2", "-jar", "/app/app.jar"]
+    volumes:
+      - ./backend/target/picture-backend-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+  frontend:
+    build: !reset null
+    image: nginx:1.27-alpine
+    volumes:
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/dist:/usr/share/nginx/html:ro

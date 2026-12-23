@@ -1,6 +1,7 @@
 target
 .git
 .env
+.env.*
 data
-src/main/resources/application-local.yml
+src/main/resources/application-local.*
 *.log

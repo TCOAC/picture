@@ -58,10 +58,7 @@ public class FileManager {
                 Color c=new Color(image.getRGB(x,y));red+=c.getRed();green+=c.getGreen();blue+=c.getBlue();n++;
             }
             result.setPicColor(String.format("#%02x%02x%02x",red/n,green/n,blue/n));
-            BufferedImage small=new BufferedImage(9,8,BufferedImage.TYPE_BYTE_GRAY);
-            Graphics2D sg=small.createGraphics();sg.drawImage(image,0,0,9,8,null);sg.dispose();
-            long dh=0; for(int y=0;y<8;y++)for(int x=0;x<8;x++) dh=(dh<<1)|((small.getRGB(x,y)&255)>(small.getRGB(x+1,y)&255)?1:0);
-            result.setPerceptualHash(String.format("%016x",dh)); return result;
+            result.setPerceptualHash(String.format("%016x", differenceHash(image))); return result;
         } catch (BusinessException e) { throw e; }
         catch(Exception e){throw new BusinessException(ErrorCode.OPERATION_ERROR,"图片读取或存储失败");}
     }
@@ -113,5 +110,22 @@ public class FileManager {
             g.dispose();
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();ThrowUtils.throwIf(!ImageIO.write(out,format.equals("jpg")?"jpeg":format,bytes),ErrorCode.PARAMS_ERROR,"图片格式不支持编辑");return bytes.toByteArray();
         }catch(BusinessException e){throw e;}catch(Exception e){throw new BusinessException(ErrorCode.OPERATION_ERROR,"图片变换失败");}
+    }
+
+    public static long differenceHash(BufferedImage image) {
+        BufferedImage small = new BufferedImage(9, 8, BufferedImage.TYPE_BYTE_GRAY);
+        Graphics2D graphics = small.createGraphics();
+        try {
+            graphics.drawImage(image, 0, 0, 9, 8, null);
+        } finally {
+            graphics.dispose();
+        }
+        long hash = 0;
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                hash = (hash << 1) | ((small.getRGB(x, y) & 255) > (small.getRGB(x + 1, y) & 255) ? 1 : 0);
+            }
+        }
+        return hash;
     }
 }

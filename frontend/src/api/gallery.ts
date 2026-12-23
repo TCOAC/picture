@@ -11,7 +11,7 @@ export interface Member { id: Id; userId: Id; spaceRole: string; userName?: stri
 export interface ExternalImageSearchResult { thumbUrl?: string; fromUrl?: string; title?: string }
 export interface Page<T> { records: T[]; total: string; current: string }
 export async function api<T>(path: string, data?: unknown, method = 'POST'): Promise<T> {
-  const res = await request<{ code: number; data: T; message: string }>('/api' + path, method === 'GET' ? { method, params: data } : { method, data, timeout: path === '/picture/import/batch' ? 600000 : path === '/picture/ai/edit' ? 150000 : 60000 })
+  const res = await request<{ code: number; data: T; message: string }>('/api' + path, method === 'GET' ? { method, params: data } : { method, data, timeout: path === '/picture/import/batch' ? 600000 : (path === '/picture/ai/edit' || path === '/picture/search/external') ? 150000 : 60000 })
   if (res.data.code !== 0) throw new Error(res.data.message || '操作失败')
   return res.data.data
 }
@@ -33,6 +33,6 @@ export function searchByPicture(pictureId: Id, spaceId?: Id) {
   return api<{ records: Picture[]; searched: number; total: number }>('/picture/search/picture', { pictureId, spaceId })
 }
 
-export function searchExternalByPicture(pictureId: Id) {
-  return api<ExternalImageSearchResult[]>('/picture/search/external', { pictureId })
+export function searchExternalByPicture(pictureId: Id, keyword?: string) {
+  return api<ExternalImageSearchResult[]>('/picture/search/external', { pictureId, keyword })
 }

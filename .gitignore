@@ -1,11 +1,13 @@
 # Local configuration and credentials
 /.local-demo/
 /local-launch.json
-/scripts/__pycache__/
+__pycache__/
 .env
 .env.*
 !.env.example
 **/application-local.yml
+**/application-local.yaml
+**/application-local.properties
 
 # Build output and dependencies
 **/target/

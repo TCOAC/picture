@@ -51,13 +51,53 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 ## Docker 部署
 
-将 `.env.example` 复制为 `.env`，设置安全的 `DB_PASSWORD`，再从仓库根目录运行：
+在仓库根目录执行以下 PowerShell 命令。预构建部署需要 Docker Compose 2.24.4 或更新版本、JDK 21、Maven 3.9 和 Node.js 24。
 
 ```powershell
-docker compose up --build
+if (!(Test-Path .env)) { "DB_PASSWORD=$([guid]::NewGuid().ToString('N'))" | Set-Content .env -Encoding ascii }
+Push-Location backend
+mvn.cmd clean package -DskipTests
+Pop-Location
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build
+Pop-Location
+docker compose -f docker-compose.yml -f compose.prebuilt.yml up -d
 ```
 
-前端默认通过 `http://localhost:8080` 访问。COS、AI 图片服务及图片搜索均为可选配置，具体变量见 `.env.example` 和 [后端配置说明](backend/README.md)。
+等待 [健康检查](http://127.0.0.1:8080/api/health) 返回 `code=0`，再打开 [云图库](http://127.0.0.1:8080/)。首次启动会创建 MySQL 数据库，图片默认保存在本地数据卷中。自定义端口可在 `.env` 设置 `PORT`。COS、百炼和外部搜索变量见 [.env.example](.env.example)。保留原数据库密码，不要提交 `.env`。
+
+用 `docker compose logs --tail 80 backend` 查看日志。重新构建前执行 `docker compose -f docker-compose.yml -f compose.prebuilt.yml down`，停止后保留数据库和上传文件。也可直接运行 `docker compose up -d --build`，由 Dockerfile 在容器内编译源码。
+
+## 团队空间动态分表
+
+默认关闭。在 Docker 的 `.env` 或手动启动后端的环境变量中设置以下两项，再重建后端容器或重启所有后端实例。数据库账户需有建表权限。
+
+```dotenv
+APP_PICTURE_SHARDING=true
+APP_SHARD_MIN_LEVEL=2
+```
+
+默认仅旗舰版团队空间在首次上传时创建 `picture_<空间ID>`。级别为 0、1、2，分别从普通版、专业版、旗舰版开始分表。公共图库和私人空间继续写入 `picture`。旧图片不搬迁，列表、分页和统计合并主表与相关分表。按图片 ID 读写时通过 `picture_shard_route` 定位。
+
+关闭开关后，新图写回主表，原有分表仍可读写。请保留路由表和物理表。备份和升级表结构时需要同时处理主表和全部分表，保持列名、类型和顺序一致。可用以下 SQL 核对路由数量，结果包含逻辑删除记录。
+
+```sql
+SELECT spaceId, COUNT(*) FROM picture_shard_route GROUP BY spaceId;
+```
+
+在独立测试库中将级别改为 0 并启用分表，重启后执行以下测试。脚本会创建测试账号、空间和图片。先检查接口行为，再用上面的 SQL 确认团队空间确实产生路由。
+
+```powershell
+python -m pip install requests Pillow websocket-client
+$env:PICTURE_TEST_URL = 'http://127.0.0.1:8080'
+python backend/tests/sharding_smoke.py
+python backend/tests/team_collaboration.py
+```
+
+## 相似图片检索
+
+在已审核的公开图片中打开相似搜索，输入关键词并点击“按相似度找素材”。服务端仅把关键词发给 Openverse，在本地比较最多 5 张 CC0 或公有领域候选图的 dHash。距离越小，画面结构越相近。此功能无需 Key，不能代替全网反向搜图。原“外部以图搜图”依赖公网可访问的图片地址和第三方服务许可，默认关闭。
 
 ## 验证
 
