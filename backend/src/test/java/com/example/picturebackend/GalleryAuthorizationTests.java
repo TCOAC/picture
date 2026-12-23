@@ -64,6 +64,26 @@ class GalleryAuthorizationTests {
         String response=mvc.perform(req.session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         return json.readTree(response).get("data");
     }
+    @Test void batchEditRespectsSpaceAndRejectsEmptyOrRepeatedUpdates() throws Exception {
+        User owner = user("user");
+        MockHttpSession login = session(owner);
+        Space team = spaces.create("Batch", 1, owner);
+        String id = upload(login, team.getId()).get("id").asText();
+        String name = pictures.getById(id).getName();
+        for (String invalid : new String[]{
+                "{\"pictureIdList\":[" + id + "],\"spaceId\":1,\"nameRule\":\"wrong\"}",
+                "{\"ids\":[" + id + "," + id + "],\"nameRule\":\"repeat\"}",
+                "{\"ids\":[" + id + "],\"nameRule\":\"  \"}"}) {
+            mvc.perform(post("/picture/edit/batch").session(login).contentType(MediaType.APPLICATION_JSON)
+                    .content(invalid)).andExpect(jsonPath("$.code").value(40000));
+            assertEquals(name, pictures.getById(id).getName());
+        }
+        mvc.perform(post("/picture/batch/edit").session(login).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":[" + id + "],\"spaceId\":" + team.getId() + ",\"nameRule\":\"img{序号}\"}"))
+                .andExpect(jsonPath("$.data").value(1));
+        assertEquals("img1", pictures.getById(id).getName());
+    }
+
     @Test void exactSearchCombinesTagsAndDimensionsAfterTransformation() throws Exception {
         User owner = user("user");
         MockHttpSession login = session(owner);

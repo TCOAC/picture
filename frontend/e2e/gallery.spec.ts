@@ -23,3 +23,34 @@ test('login and registration routes remain available', async ({ page }) => {
   await page.getByRole('link', { name: '去注册' }).click()
   await expect(page.getByRole('heading', { name: /注册/ })).toBeVisible()
 })
+
+test('a late search response cannot replace newer results', async ({ page }) => {
+  let release!: () => void
+  const delayed = new Promise<void>((resolve) => { release = resolve })
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+    if (!route.request().url().includes('/picture/list/')) {
+      await route.fulfill({ json: { code: 0, data: {} } })
+      return
+    }
+    const name = route.request().postDataJSON().searchText || 'initial'
+    if (name === 'older') await delayed
+    const records = [{ id: '42', name, url: '/demo.png', tags: [] }]
+    await route.fulfill({ json: { code: 0, data: { records, total: 1 } } })
+  })
+  await page.goto('/')
+  const image = page.locator('.picture-card img').first()
+  await expect(image).toHaveAttribute('alt', 'initial')
+  const input = page.getByPlaceholder('搜索名称或简介，发现更多灵感')
+  const first = page.waitForRequest((r) => r.postData()?.includes('older') === true)
+  await input.fill('older')
+  await input.press('Enter')
+  await first
+  await input.fill('newer')
+  await input.press('Enter')
+  await expect(image).toHaveAttribute('alt', 'newer')
+  const late = page.waitForResponse((r) => r.request().postData()?.includes('older') === true)
+  release()
+  await (await late).finished()
+  await page.waitForLoadState('networkidle')
+  await expect(image).toHaveAttribute('alt', 'newer')
+})

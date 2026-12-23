@@ -90,7 +90,9 @@ const title = computed(() =>
         ? '我的作品'
         : '让好图片，找到它的位置。',
 )
+let requestId = 0
 async function load() {
+  const currentRequest = ++requestId
   loading.value = true
   error.value = ''
   searchNote.value = ''
@@ -102,6 +104,7 @@ async function load() {
         { id: route.params.id },
         'GET',
       )
+      if (currentRequest !== requestId) return
       space.value = info.space
       role.value = info.role
     }
@@ -119,28 +122,34 @@ async function load() {
       id: query.id.trim() || undefined,
       spaceId: mode.value === 'space' ? route.params.id : undefined,
     })
+    if (currentRequest !== requestId) return
     pictures.value = page.records
     total.value = Number(page.total)
   } catch (e) {
+    if (currentRequest !== requestId) return
     error.value = (e as Error).message
   } finally {
-    loading.value = false
+    if (currentRequest === requestId) loading.value = false
   }
 }
 async function colorSearch() {
+  const currentRequest = ++requestId
+  error.value = ''
   loading.value = true
   try {
-    pictures.value = await searchByColor(
+    const matches = await searchByColor(
       color.value,
       mode.value === 'space' ? String(route.params.id) : undefined,
     )
+    if (currentRequest !== requestId) return
+    pictures.value = matches
     total.value = pictures.value.length
     searchNote.value = '按颜色接近程度排序'
     selected.value = []
   } catch (e) {
-    message.error((e as Error).message)
+    if (currentRequest === requestId) message.error((e as Error).message)
   } finally {
-    loading.value = false
+    if (currentRequest === requestId) loading.value = false
   }
 }
 async function review(p: Picture, reviewStatus: number) {
@@ -158,18 +167,23 @@ async function review(p: Picture, reviewStatus: number) {
 function toggle(id: Id, checked: boolean) {
   selected.value = checked ? [...selected.value, id] : selected.value.filter((x) => x !== id)
 }
+function openBatch() {
+  batchCategory.value = batchTags.value = batchNameRule.value = ''
+  batchOpen.value = true
+}
 async function batchSave() {
+  const tags = batchTags.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean)
+  if (!batchCategory.value.trim() && !tags.length && !batchNameRule.value.trim()) {
+    message.warning('请填写分类、标签或名称规则')
+    return
+  }
   try {
     await api('/picture/batch/edit', {
       ids: selected.value,
-      category: batchCategory.value || undefined,
-      tags: batchTags.value.trim()
-        ? batchTags.value
-            .split(/[,，]/)
-            .map((x) => x.trim())
-            .filter(Boolean)
-        : undefined,
-      nameRule: batchNameRule.value || undefined,
+      spaceId: mode.value === 'space' ? route.params.id : undefined,
+      category: batchCategory.value.trim() || undefined,
+      tags: tags.length ? tags : undefined,
+      nameRule: batchNameRule.value.trim() || undefined,
     })
     batchOpen.value = false
     message.success('批量编辑成功')
@@ -194,6 +208,11 @@ onMounted(async () => {
 watch(
   () => route.fullPath,
   () => {
+    space.value = undefined
+    role.value = ''
+    pictures.value = []
+    total.value = 0
+    batchOpen.value = false
     resetFilters()
   },
   { immediate: true },
@@ -339,7 +358,7 @@ watch(
     <h2>
       {{ mode === 'public' ? '精选图库' : '图片列表' }} <small>{{ total }} 张</small>
     </h2>
-    <a-button v-if="canEdit" :disabled="selected.length === 0" @click="batchOpen = true"
+    <a-button v-if="canEdit" :disabled="selected.length === 0" @click="openBatch"
       >批量编辑 ({{ selected.length }})</a-button
     >
   </div>
