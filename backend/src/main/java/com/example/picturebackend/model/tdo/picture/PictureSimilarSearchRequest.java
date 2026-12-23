@@ -8,5 +8,6 @@ import java.io.Serializable;
 public class PictureSimilarSearchRequest implements Serializable {
     private Long pictureId;
     private Long spaceId;
+    private String keyword;
     private static final long serialVersionUID = 1L;
 }

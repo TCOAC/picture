@@ -148,6 +148,17 @@
 
     <build>
         <plugins>
+            <!-- Keep local developer settings available to spring-boot:run, never package them. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/application-local.*</exclude>
+                        <exclude>**/.env*</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
             <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version></plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

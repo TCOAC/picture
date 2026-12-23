@@ -12,6 +12,7 @@ const externalBusy = ref(false)
 const externalAvailable = ref(false)
 const note = ref('')
 const externalNote = ref('')
+const keyword = ref('')
 
 async function loadSimilar() {
   busy.value = true
@@ -31,11 +32,13 @@ async function loadSimilar() {
   }
 }
 
-async function loadExternal() {
+async function loadExternal(useKeyword = false) {
+  if (externalBusy.value || !externalAvailable.value) return
+  external.value = []
   externalBusy.value = true
   externalNote.value = ''
   try {
-    external.value = await searchExternalByPicture(String(route.params.id))
+    external.value = await searchExternalByPicture(String(route.params.id), useKeyword ? keyword.value.trim() : undefined)
     externalNote.value = `外部搜索返回 ${external.value.length} 条结果`
   } catch (cause) {
     externalNote.value = (cause as Error).message
@@ -53,7 +56,13 @@ onMounted(loadSimilar)
     <span class="eyebrow">DISCOVER / SIMILARITY</span>
     <h1>相似的灵感</h1>
     <p>{{ note }}</p>
-    <a-button :loading="externalBusy" :disabled="!externalAvailable" @click="loadExternal">外部以图搜图</a-button>
+    <a-button :loading="externalBusy" :disabled="!externalAvailable" @click="loadExternal()">外部以图搜图</a-button>
+    <div v-if="externalAvailable" class="openverse-search">
+      <a-input-search v-model:value="keyword" :maxlength="80" placeholder="输入素材关键词，如 mountain"
+        enter-button="按相似度找素材" :loading="externalBusy" :disabled="externalBusy"
+        @search="keyword.trim() && loadExternal(true)" />
+      <p class="muted">只向 Openverse 发送关键词，在本地比较最多 5 张缩略图。指纹距离越小，画面结构越相似。</p>
+    </div>
     <p v-if="!externalAvailable" class="muted">外部搜索仅支持已审核公开图片</p>
     <p v-if="externalNote" class="muted">{{ externalNote }}</p>
   </div>
@@ -76,6 +85,7 @@ onMounted(loadSimilar)
 </template>
 
 <style scoped>
+.openverse-search { max-width: 580px; margin: 16px 0; }
 .external-results { margin-top: 36px; }
 .external-results h2 { margin-bottom: 16px; }
 .external-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }

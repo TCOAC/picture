@@ -1,6 +1,12 @@
 package com.example.picturebackend.service;
 
 import com.example.picturebackend.exception.BusinessException;
+import com.example.picturebackend.manager.FileManager;
+import com.example.picturebackend.manager.OpenverseImages;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import javax.imageio.ImageIO;
 import com.example.picturebackend.exception.ErrorCode;
 import com.example.picturebackend.model.vo.ExternalImageSearchResult;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,6 +39,35 @@ public class ExternalImageSearchService {
     private String publicBaseUrl;
     @Value("${app.image-search.upload-endpoint:https://graph.baidu.com/upload}")
     private String uploadEndpoint;
+
+    /** The provider only receives the typed query. Compare licensed thumbnails locally. */
+    public List<ExternalImageSearchResult> rankOpenverse(String term, String hash) {
+        if (term.trim().isEmpty() || term.length() > 80 || hash == null || !hash.matches("[0-9a-fA-F]{16}")) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请填写关键词并选择已有图像指纹的图片");
+        }
+        long source = Long.parseUnsignedLong(hash, 16);
+        Map<ExternalImageSearchResult, Integer> distances = new LinkedHashMap<>();
+        for (String url : OpenverseImages.search(term.trim(), 5)) {
+            try {
+                byte[] bytes = OpenverseImages.thumbnail(url);
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
+                if (image == null) continue;
+                int distance = Long.bitCount(source ^ FileManager.differenceHash(image));
+                ExternalImageSearchResult item = new ExternalImageSearchResult();
+                String id = url.substring(url.indexOf("/images/") + 8, url.indexOf("/thumb/"));
+                item.setFromUrl("https://openverse.org/image/" + id + "/");
+                item.setThumbUrl(url);
+                item.setTitle("Openverse · 指纹距离 " + distance + " / 64");
+                distances.put(item, distance);
+            } catch (IOException | BusinessException ignored) {
+                // A removed or unavailable thumbnail should not discard the other matches.
+            }
+        }
+        if (distances.isEmpty()) throw new BusinessException(ErrorCode.OPERATION_ERROR, "没有可比较的缩略图，请更换关键词");
+        List<ExternalImageSearchResult> sorted = new ArrayList<>(distances.keySet());
+        sorted.sort(Comparator.comparingInt(distances::get));
+        return sorted;
+    }
 
     public List<ExternalImageSearchResult> search(String pictureUrl) {
         if (!enabled) {

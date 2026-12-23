@@ -342,6 +342,9 @@ public class PictureController {
         ThrowUtils.throwIf(picture.getSpaceId() != null
                         || !Integer.valueOf(PictureReviewStatusEnum.PASS.getValue()).equals(picture.getReviewStatus()),
                 ErrorCode.NO_AUTH_ERROR, "外部以图搜图仅支持已审核公开图片");
+        if (body.getKeyword() != null) {
+            return ResultUtils.success(externalImageSearch.rankOpenverse(body.getKeyword(), picture.getPerceptualHash()));
+        }
         return ResultUtils.success(externalImageSearch.search(picture.getUrl()));
     }
     @PostMapping("/transform")

@@ -1,9 +1,10 @@
 """Local two-user WebSocket smoke test. Requires requests, Pillow and websocket-client."""
 
+import os
 import requests, websocket, io, json, secrets
 from PIL import Image
 
-base = "http://127.0.0.1:5173"
+base = os.environ.get("PICTURE_TEST_URL", "http://127.0.0.1:5173").rstrip("/")
 
 
 def post(s, path, **args):
@@ -39,7 +40,7 @@ pic = post(
 
 def connect(s):
     return websocket.create_connection(
-        "ws://127.0.0.1:5173/api/ws/picture?pictureId=" + str(pic),
+        base.replace("http", "ws", 1) + "/api/ws/picture?pictureId=" + str(pic),
         origin=base,
         timeout=10,
         cookie="; ".join(k + "=" + v for k, v in s.cookies.items()),
