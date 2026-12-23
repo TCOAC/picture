@@ -32,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -266,6 +267,10 @@ public class PictureController {
     public BaseResponse<Integer> batchEdit(@RequestBody PictureBatchEditRequest body, HttpServletRequest request) {
         ThrowUtils.throwIf(body == null || body.getIds() == null || body.getIds().isEmpty()
                 || body.getIds().size() > 100, ErrorCode.PARAMS_ERROR, "一次最多编辑 100 张图片");
+        ThrowUtils.throwIf(body.getIds().contains(null) || new HashSet<>(body.getIds()).size() != body.getIds().size(),
+                ErrorCode.PARAMS_ERROR, "图片 ID 不能为空或重复");
+        ThrowUtils.throwIf(body.getCategory() == null && body.getTags() == null && !StringUtils.hasText(body.getNameRule()),
+                ErrorCode.PARAMS_ERROR, "请填写分类、标签或名称规则");
         User user = userService.getLoginUser(request);
         int count = 0;
         boolean publicChanged = false;
@@ -273,6 +278,8 @@ public class PictureController {
             Picture picture = pictureService.getById(id);
             ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
             checkPictureEditPermission(picture, user);
+            ThrowUtils.throwIf(body.getSpaceId() != null && !body.getSpaceId().equals(picture.getSpaceId()),
+                    ErrorCode.PARAMS_ERROR, "图片不属于指定空间");
             if (body.getCategory() != null) picture.setCategory(trimToNull(body.getCategory()));
             if (body.getTags() != null) picture.setTags(normalizeTags(body.getTags()));
             if (StringUtils.hasText(body.getNameRule())) {
@@ -411,6 +418,7 @@ public class PictureController {
     public static class PictureBatchEditRequest {
         @com.fasterxml.jackson.annotation.JsonAlias("pictureIdList")
         private List<Long> ids;
+        private Long spaceId;
         private String category;
         private List<String> tags;
         private String nameRule;
