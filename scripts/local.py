@@ -255,7 +255,7 @@ def start_services():
     start(
         APP,
         BACKEND,
-        [mvn, "-B", "spring-boot:run"],
+        [mvn, "-B", "-Dspring-boot.run.jvmArguments=-Djava.net.useSystemProxies=true", "spring-boot:run"],
         **java,
         **props,
         SERVER_ADDRESS=HOST,

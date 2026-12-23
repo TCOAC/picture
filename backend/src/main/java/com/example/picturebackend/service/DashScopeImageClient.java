@@ -5,6 +5,7 @@ import com.example.picturebackend.exception.ErrorCode;
 import com.example.picturebackend.manager.RemoteImageFetcher;
 import com.example.picturebackend.model.entity.Picture;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -29,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class DashScopeImageClient {
     private static final String BASE = "https://dashscope.aliyuncs.com/api/v1";
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final int LIMIT = 2 * 1024 * 1024;
     private final RestTemplate http;
     private final RemoteImageFetcher fetcher;
@@ -67,8 +69,10 @@ public class DashScopeImageClient {
         Map<String, Object> params = new HashMap<>();
         params.put("n", 1);
         if (scale != null) {
+            // The UI specifies the final canvas size. DashScope adds each edge independently.
+            double edgeScale = 1.0 + (scale - 1.0) / 2.0;
             for (String side : Arrays.asList("top", "bottom", "left", "right")) {
-                params.put(side + "_scale", scale);
+                params.put(side + "_scale", edgeScale);
             }
         }
         Map<String, Object> body = new HashMap<>();
@@ -101,6 +105,7 @@ public class DashScopeImageClient {
                         Thread.sleep(2000);
                         break;
                     default:
+                        checkBilling(result);
                         throw failure("百炼图片任务失败或已取消，请检查原图、描述及模型权限");
                 }
             }
@@ -110,6 +115,11 @@ public class DashScopeImageClient {
             throw failure("百炼图片任务已中断");
         } catch (RestClientResponseException e) {
             int code = e.getRawStatusCode();
+            try {
+                checkBilling(JSON.readTree(e.getResponseBodyAsByteArray()));
+            } catch (IOException ignored) {
+                // Proxies may return HTML. Do not expose raw responses or signed URLs.
+            }
             if (code == 401 || code == 403) throw failure("请检查百炼北京地域的 API Key 和万相模型权限");
             if (code == 429) throw failure("百炼请求受限，请检查额度或稍后重试");
             throw failure("百炼图片请求失败（HTTP " + code + "）");
@@ -122,7 +132,14 @@ public class DashScopeImageClient {
         return side != null && side >= 512 && side <= 4096;
     }
 
+    private void checkBilling(JsonNode node) {
+        if (node != null && "Arrearage".equals(node.path("code").asText())) {
+            throw failure("百炼提示账户欠费（Arrearage），请检查 API Key 所属阿里云账号的费用与成本，结清后再试");
+        }
+    }
+
     private JsonNode output(JsonNode response) {
+        checkBilling(response);
         if (response == null || !response.path("output").isObject()) throw failure("百炼图片服务未返回任务结果");
         return response.path("output");
     }
