@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -88,7 +90,8 @@ class DashScopeImageTests {
                 .content("{\"id\":\"" + id + "\",\"prompt\":\"blue\"}");
     }
 
-    private void expectSubmit(boolean expand) throws Exception {
+    private void expectSubmit(Double expectedEdgeScale) throws Exception {
+        boolean expand = expectedEdgeScale != null;
         org.springframework.test.web.client.ResponseActions submission = server.expect(requestTo(SUBMIT))
                 .andExpect(method(HttpMethod.POST)).andExpect(header("Authorization", "Bearer test-only"))
                 .andExpect(header("X-DashScope-Async", "enable"))
@@ -99,7 +102,7 @@ class DashScopeImageTests {
                 .andExpect(jsonPath("$.input.function").value(expand ? "expand" : "description_edit"));
         if (expand) {
             for (String side : new String[]{"top", "bottom", "left", "right"}) {
-                submission.andExpect(jsonPath("$.parameters." + side + "_scale").value(1.5));
+                submission.andExpect(jsonPath("$.parameters." + side + "_scale").value(expectedEdgeScale));
             }
         } else {
             submission.andExpect(jsonPath("$.input.prompt").value("blue"))
@@ -117,7 +120,7 @@ class DashScopeImageTests {
 
     @Test
     void editPollsAndUpdatesPicture() throws Exception {
-        expectSubmit(false);
+        expectSubmit(null);
         poll("RUNNING");
         poll("SUCCEEDED");
         when(fetcher.fetch(eq(RESULT), anyInt())).thenReturn(png(600));
@@ -125,17 +128,18 @@ class DashScopeImageTests {
         server.verify();
     }
 
-    @Test
-    void expansionPreviewPreservesOriginal() throws Exception {
-        expectSubmit(true);
+    @ParameterizedTest
+    @CsvSource({"1.25, 1.125, 640", "1.5, 1.25, 768", "2.0, 1.5, 1024"})
+    void expansionPreviewPreservesOriginal(double scale, double edgeScale, int side) throws Exception {
+        expectSubmit(edgeScale);
         poll("SUCCEEDED");
-        when(fetcher.fetch(eq(RESULT), anyInt())).thenReturn(png(768));
+        when(fetcher.fetch(eq(RESULT), anyInt())).thenReturn(png(side));
         String task = data(post("/picture/ai/outpaint/task").session(session).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":\"" + id + "\",\"scale\":1.5,\"preview\":true}")).get("taskId").asText();
+                .content("{\"id\":\"" + id + "\",\"scale\":" + scale + ",\"preview\":true}")).get("taskId").asText();
         for (int i = 0; i < 100; i++) {
             JsonNode state = data(get("/picture/ai/outpaint/task").param("taskId", task).session(session));
             if ("SUCCEEDED".equals(state.path("status").asText())) {
-                assertArrayEquals(png(768), Base64.getDecoder().decode(state.get("preview").asText()));
+                assertArrayEquals(png(side), Base64.getDecoder().decode(state.get("preview").asText()));
                 assertEquals(512, data(get("/picture/get/vo").param("id", id).session(session)).get("picWidth").asInt());
                 server.verify();
                 return;
@@ -148,11 +152,24 @@ class DashScopeImageTests {
 
     @Test
     void failedTaskDoesNotReplaceOriginal() throws Exception {
-        expectSubmit(false);
+        expectSubmit(null);
         poll("FAILED");
         assertNotEquals(0, mapper.readTree(mvc.perform(edit()).andReturn().getResponse().getContentAsByteArray())
                 .get("code").asInt());
         assertEquals(512, data(get("/picture/get/vo").param("id", id).session(session)).get("picWidth").asInt());
+        verifyNoInteractions(fetcher);
+        server.verify();
+    }
+
+    @Test
+    void indicatesArrearsWithoutReturningTheProviderBody() throws Exception {
+        server.expect(requestTo(SUBMIT)).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"code\":\"Arrearage\",\"message\":\"private provider details\"}"));
+        JsonNode error = mapper.readTree(mvc.perform(edit()).andReturn().getResponse().getContentAsByteArray());
+        assertNotEquals(0, error.get("code").asInt());
+        assertTrue(error.path("message").asText().contains("账户欠费"));
+        assertFalse(error.toString().contains("private provider details"));
         verifyNoInteractions(fetcher);
         server.verify();
     }

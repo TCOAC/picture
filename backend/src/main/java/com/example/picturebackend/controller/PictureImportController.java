@@ -21,6 +21,7 @@ public class PictureImportController {
     @Data public static class ImportRequest {
         @com.fasterxml.jackson.annotation.JsonAlias("fileUrl")
         private String url;
+        private String provider;
         @com.fasterxml.jackson.annotation.JsonAlias("picName")
         private String name;
         private String introduction, category, tags, searchText, namePrefix;
@@ -64,6 +65,7 @@ public class PictureImportController {
         ThrowUtils.throwIf(!users.isAdmin(users.getLoginUser(request)),ErrorCode.NO_AUTH_ERROR,"批量采集仅限管理员");
         List<String> urls=body.getUrls();
         boolean keyword = StringUtils.hasText(body.getSearchText());
+        boolean openverse = keyword && "openverse".equals(body.getProvider());
         String prefix = body.getNamePrefix();
         if (keyword) {
             String term = body.getSearchText().trim();
@@ -72,7 +74,7 @@ public class PictureImportController {
                     "关键词最多 80 字，采集数量为 1 到 30");
             prefix = StringUtils.hasText(prefix) ? prefix.trim() : term;
             ThrowUtils.throwIf(prefix.length() > 120, ErrorCode.PARAMS_ERROR, "名称前缀过长");
-            urls = search(term, count);
+            urls = openverse ? OpenverseImages.search(term, count) : search(term, count);
         } else if(urls==null && body.getUrl()!=null){
             urls=Jsoup.parse(new String(fetcher.fetch(body.getUrl(),1024*1024),java.nio.charset.StandardCharsets.UTF_8),body.getUrl())
                 .select("img[src]").stream().map(el->el.absUrl("src")).filter(s->!s.isEmpty()).distinct().limit(10).collect(java.util.stream.Collectors.toList());
@@ -82,7 +84,7 @@ public class PictureImportController {
         int sequence = 1;
         for(String url:urls){Map<String,Object> item=new LinkedHashMap<>();item.put("url",url);
             String name = keyword ? prefix + sequence : body.getName();
-            try{item.put("picture",pictures.uploadPicture(new ByteArrayMultipartFile(fetcher.fetch(url,2*1024*1024),"import.png"),null,body.getSpaceId(),name,body.getIntroduction(),body.getCategory(),body.getTags(),request).getData());item.put("success",true);sequence++;}
+            try{item.put("picture",pictures.uploadPicture(new ByteArrayMultipartFile(openverse ? OpenverseImages.thumbnail(url) : fetcher.fetch(url,2*1024*1024),"import.png"),null,body.getSpaceId(),name,body.getIntroduction(),body.getCategory(),body.getTags(),request).getData());item.put("success",true);sequence++;}
             catch(BusinessException e){item.put("success",false);item.put("message",e.getMessage());}result.add(item);
         }return ResultUtils.success(result);
     }

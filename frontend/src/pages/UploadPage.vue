@@ -18,7 +18,7 @@ const form = reactive({
   url: '',
 })
 const source = ref('keyword')
-const keyword = reactive({ searchText: '', count: 10, namePrefix: '' })
+const keyword = reactive({ provider: 'openverse', searchText: '', count: 10, namePrefix: '' })
 const file = ref<File>(),
   preview = ref(''),
   busy = ref(false),
@@ -163,8 +163,14 @@ async function submit() {
             <a-radio-button value="page">网页</a-radio-button>
             <a-radio-button value="links">图片链接</a-radio-button>
           </a-radio-group>
-          <p class="muted">仅导入有权使用的图片。关键词搜索会将查询发送到 Bing。</p>
+          <p class="muted">仅导入有权使用的图片。关键词将发送到所选服务。Openverse 仅检索 CC0 和公共领域标记素材。</p>
           <a-form v-if="source === 'keyword'" layout="vertical">
+            <a-form-item label="素材来源">
+              <a-radio-group v-model:value="keyword.provider">
+                <a-radio-button value="openverse">Openverse</a-radio-button>
+                <a-radio-button value="bing">Bing</a-radio-button>
+              </a-radio-group>
+            </a-form-item>
             <a-form-item label="搜索关键词"
               ><a-input
                 v-model:value="keyword.searchText"

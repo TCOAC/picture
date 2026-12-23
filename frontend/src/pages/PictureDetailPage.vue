@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { api, media, size, status, type Picture } from '@/api/gallery'
 import { useLoginUserStore } from '@/store/loginUser'
+import ExactColor from '@/components/ExactColor.vue'
 import ImageCropper from '@/components/ImageCropper.vue'
 const route = useRoute(),
   router = useRouter(),
@@ -375,7 +376,8 @@ onBeforeUnmount(disconnect)
             :style="{ transform: `rotate(${rotation}deg) scaleX(${flip ? -1 : 1}) scale(${zoom})` }"
           />
           <div v-if="mayTransform" class="edit-tools" style="flex-wrap: wrap; max-width: 96%">
-            <a-button @click="cropOpen = true">裁剪</a-button>
+            <ExactColor :key="String(picture.id)" :picture="picture" @saved="cropped" />
+              <a-button @click="cropOpen = true">裁剪</a-button>
             <a-button @click="transform(-90)">左转</a-button>
             <a-button @click="transform(90)">右转</a-button>
             <a-button @click="transform(0, 0, true)">{{ flip ? '恢复翻转' : '水平翻转' }}</a-button>
