@@ -11,7 +11,7 @@ export default defineConfig({
   plugins: [
     vue(),
     vueJsx(),
-    vueDevTools(),
+    process.env.VUE_DEVTOOLS === '1' && vueDevTools(),
   ],
   resolve: {
     alias: {

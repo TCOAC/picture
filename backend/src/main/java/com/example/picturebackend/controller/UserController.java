@@ -162,6 +162,9 @@ public class UserController {
         if (userUpdateRequest == null || userUpdateRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
+        String role = userUpdateRequest.getUserRole();
+        ThrowUtils.throwIf(role != null && !"admin".equals(role) && !"user".equals(role),
+                ErrorCode.PARAMS_ERROR, "用户角色不合法");
         User user = new User();
         BeanUtils.copyProperties(userUpdateRequest, user);
         boolean result = userService.updateById(user);

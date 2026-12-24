@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, reactive, watch, onMounted } from 'vue'
 import type { Dayjs } from 'dayjs'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useLoginUserStore } from '@/store/loginUser'
 import { message } from 'ant-design-vue'
 import {
@@ -15,7 +15,55 @@ import {
   type Id,
   type Space,
 } from '@/api/gallery'
+
+import SamplePreview from '@/components/SamplePreview.vue'
+import { samples, sampleUrl, type Sample } from '@/samples'
 const route = useRoute()
+const router = useRouter()
+const selectedSample = ref<Sample>()
+const visibleSamples = ref<Sample[]>([])
+const categories = computed(() =>
+  Array.from(new Set([...samples.map((s) => s.category), ...categoryOptions.value]))
+    .filter(Boolean)
+    .slice(0, 10),
+)
+function chooseCategory(category: string) {
+  query.category = category
+  applyFilters()
+}
+function filterSamples() {
+  if (
+    mode.value !== 'public' ||
+    query.current !== 1 ||
+    query.userId ||
+    query.id ||
+    query.introduction ||
+    editRange.value ||
+    query.minWidth ||
+    query.minHeight ||
+    query.picWidth ||
+    query.picHeight ||
+    query.picScale
+  )
+    return []
+  const term = (query.searchText || '').trim().toLowerCase()
+  return samples.filter(
+    (item) =>
+      (!query.category || query.category === item.category) &&
+      (!query.picFormat || item.file.endsWith('.' + query.picFormat)) &&
+      (!query.name || item.name.includes(query.name)) &&
+      (!query.tag || item.tags.includes(query.tag)) &&
+      (query.tags || []).every((tag) => item.tags.includes(tag)) &&
+      [item.name, item.category, ...item.tags].join(' ').toLowerCase().includes(term),
+  )
+}
+function closePreview() {
+  selectedSample.value = undefined
+  if (route.query.sample) {
+    const { sample, variant, ...query } = route.query
+    void router.replace({ path: route.path, query })
+  }
+}
 const loginUserStore = useLoginUserStore()
 const pictures = ref<Picture[]>([]),
   loading = ref(false),
@@ -114,6 +162,7 @@ async function load() {
         : mode.value === 'space'
           ? '/picture/space/list/page/vo'
           : `/picture/${mode.value === 'admin' ? 'admin' : mode.value}/list/page/vo`
+    const matching = filterSamples()
     const page = await api<Page<Picture>>(path, {
       ...query,
       startEditTime: editRange.value?.[0]?.valueOf(),
@@ -123,6 +172,7 @@ async function load() {
       spaceId: mode.value === 'space' ? route.params.id : undefined,
     })
     if (currentRequest !== requestId) return
+    visibleSamples.value = matching
     pictures.value = page.records
     total.value = Number(page.total)
   } catch (e) {
@@ -142,6 +192,7 @@ async function colorSearch() {
       mode.value === 'space' ? String(route.params.id) : undefined,
     )
     if (currentRequest !== requestId) return
+    visibleSamples.value = []
     pictures.value = matches
     total.value = pictures.value.length
     searchNote.value = '按颜色接近程度排序'
@@ -172,7 +223,10 @@ function openBatch() {
   batchOpen.value = true
 }
 async function batchSave() {
-  const tags = batchTags.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean)
+  const tags = batchTags.value
+    .split(/[,，]/)
+    .map((x) => x.trim())
+    .filter(Boolean)
   if (!batchCategory.value.trim() && !tags.length && !batchNameRule.value.trim()) {
     message.warning('请填写分类、标签或名称规则')
     return
@@ -208,6 +262,9 @@ onMounted(async () => {
 watch(
   () => route.fullPath,
   () => {
+    selectedSample.value =
+      mode.value === 'public' ? samples.find((x) => x.file === route.query.sample) : undefined
+    visibleSamples.value = []
     space.value = undefined
     role.value = ''
     pictures.value = []
@@ -237,10 +294,13 @@ watch(
       </p>
     </div>
     <div class="hero-actions">
+      <RouterLink v-if="mode === 'public'" to="/space"
+        ><a-button ghost size="large">我的空间</a-button></RouterLink
+      >
       <RouterLink v-if="mode === 'space'" :to="`/analysis?spaceId=${route.params.id}`"
         ><a-button>空间分析</a-button></RouterLink
       ><RouterLink
-        v-if="loginUserStore.loginUser.id && (mode !== 'space' || canEdit)"
+        v-if="mode === 'public' || (loginUserStore.loginUser.id && (mode !== 'space' || canEdit))"
         :to="{
           path: '/upload',
           query: { spaceId: mode === 'space' ? String(route.params.id) : undefined },
@@ -257,7 +317,19 @@ watch(
       size="large"
       @search="applyFilters"
     />
-    <div class="filter-row">
+    <div class="category-row" v-if="mode === 'public'">
+      <button
+        v-for="category in ['', ...categories]"
+        :key="category"
+        :aria-pressed="(query.category || '') === category"
+        @click="chooseCategory(category)"
+      >
+        {{ category || '全部' }}
+      </button>
+      <a-button @click="advanced = !advanced">{{ advanced ? '收起筛选' : '高级筛选' }}</a-button>
+      <a-button @click="resetFilters" type="text">重置</a-button>
+    </div>
+    <div class="filter-row" v-if="mode !== 'public' || advanced">
       <a-auto-complete
         v-model:value="query.category"
         placeholder="分类"
@@ -303,13 +375,11 @@ watch(
           { label: '文件大小', value: 'picSize' },
         ]"
       />
-      <a-button @click="advanced = !advanced">{{ advanced ? '收起筛选' : '高级筛选' }}</a-button>
-      <a-button @click="resetFilters">重置</a-button>
-      <a-button
-        type="primary"
-        @click="applyFilters"
-        >应用筛选</a-button
-      >
+      <a-button v-if="mode !== 'public'" @click="advanced = !advanced">{{
+        advanced ? '收起筛选' : '高级筛选'
+      }}</a-button>
+      <a-button v-if="mode !== 'public'" @click="resetFilters">重置</a-button>
+      <a-button type="primary" @click="applyFilters">应用筛选</a-button>
       <label v-if="mode === 'public' || mode === 'space'" class="color-filter"
         ><input v-model="color" type="color" aria-label="检索颜色" /><a-button
           type="text"
@@ -319,11 +389,7 @@ watch(
       >
     </div>
   </div>
-  <section
-    v-if="advanced"
-    class="panel advanced-fields"
-    @keyup.enter="applyFilters"
-  >
+  <section v-if="advanced" class="panel advanced-fields" @keyup.enter="applyFilters">
     <a-input v-model:value="query.name" allow-clear placeholder="图片名称" />
     <a-input v-model:value="query.introduction" allow-clear placeholder="简介" />
     <a-input v-model:value="query.id" allow-clear placeholder="图片 ID" />
@@ -356,7 +422,9 @@ watch(
   </section>
   <div class="section-title">
     <h2>
-      {{ mode === 'public' ? '精选图库' : '图片列表' }} <small>{{ total }} 张</small>
+      {{ mode === 'public' ? '精选图库' : '图片列表' }}
+      <small v-if="total || !visibleSamples.length">{{ total }} 张</small>
+      <small v-else>本地示例 · {{ visibleSamples.length }} 张</small>
     </h2>
     <a-button v-if="canEdit" :disabled="selected.length === 0" @click="openBatch"
       >批量编辑 ({{ selected.length }})</a-button
@@ -404,7 +472,9 @@ watch(
         </div>
       </article>
     </div>
-    <a-empty v-else-if="!loading && !error" description="暂无图片，试试调整筛选或上传第一张作品"
+    <a-empty
+      v-else-if="!loading && !error && !visibleSamples.length"
+      description="暂无图片，试试调整筛选或上传第一张作品"
   /></a-spin>
   <a-pagination
     v-if="total > query.pageSize && !searchNote"
@@ -414,6 +484,30 @@ watch(
     :show-size-changer="false"
     class="pagination"
     @change="load()"
+  />
+  <section v-if="mode === 'public' && visibleSamples.length && !error" class="showcase">
+    <div v-if="pictures.length" class="section-title"><h2>本地示例</h2></div>
+    <div class="sample-grid">
+      <button
+        v-for="sample in visibleSamples"
+        :key="sample.file"
+        class="sample-card"
+        @click="selectedSample = sample"
+      >
+        <img :src="sampleUrl(sample.file)" :alt="sample.name" />
+        <span v-if="sample.file === 'original.png'" class="demo-label">AI 改色 · 扩图</span>
+        <span class="sample-des"
+          ><strong>{{ sample.name }}</strong
+          ><span>{{ sample.category }}</span></span
+        >
+      </button>
+    </div>
+  </section>
+  <SamplePreview
+    v-if="selectedSample"
+    :sample="selectedSample"
+    :initial="String(route.query.variant || '')"
+    @close="closePreview"
   />
   <a-modal v-model:open="batchOpen" title="批量编辑图片" @ok="batchSave"
     ><a-form layout="vertical"
@@ -429,6 +523,140 @@ watch(
 </template>
 
 <style scoped>
+.gallery-hero:not(.compact) {
+  background:
+    linear-gradient(95deg, #101637f7, #171347a1 51%, #271e5580),
+    url('/gallery-examples/PIA12348.jpg') center 52% / cover;
+  min-height: 178px;
+  padding: 32px 40px;
+  align-items: center;
+  margin: 0 0 18px;
+  border-radius: 20px;
+}
+.gallery-hero:not(.compact) h1 {
+  font-size: clamp(26px, 3.2vw, 38px);
+  margin: 6px 0;
+}
+.category-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.category-row button[aria-pressed] {
+  font: inherit;
+  padding: 6px 16px;
+  cursor: pointer;
+  border: none;
+  border-radius: 30px;
+  background: #f4f5fa;
+  color: #494b69;
+}
+.category-row button[aria-pressed='true'] {
+  background: #504ec0;
+  color: white;
+}
+.category-row button[aria-pressed]:hover {
+  box-shadow: 0 0 0 1px #797be3;
+}
+.category-row button[aria-pressed] + .ant-btn {
+  margin-left: auto;
+}
+.filter-panel {
+  padding: 16px;
+}
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.sample-card {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 1px solid #eaebf4;
+  border-radius: 16px;
+  overflow: hidden;
+  background: white;
+  color: #1c2540;
+  cursor: pointer;
+  box-shadow: 0 6px 20px #20284509;
+  transition: transform 0.2s;
+}
+.sample-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 22px #20284519;
+}
+.sample-card img {
+  width: 100%;
+  aspect-ratio: 1.53;
+  object-fit: cover;
+  display: block;
+}
+.demo-label {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  background: #141635bd;
+  color: #fff;
+  padding: 5px 10px;
+  border-radius: 16px;
+}
+.sample-des {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  gap: 4px;
+  font-size: 16px;
+}
+.sample-des span {
+  color: #6d7586;
+  font-size: 13px;
+}
+@media (max-width: 1000px) {
+  .sample-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .sample-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .sample-des {
+    padding: 12px 8px;
+    font-size: 14px;
+  }
+  .category-row {
+    gap: 6px;
+  }
+  .category-row button[aria-pressed] {
+    padding: 5px 11px;
+  }
+  .gallery-hero:not(.compact) {
+    padding: 22px 18px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .filter-panel {
+    padding: 10px;
+  }
+  .sample-card img {
+    aspect-ratio: 1.12;
+  }
+  .demo-label {
+    top: 6px;
+    left: 6px;
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+}
+
 .advanced-fields {
   display: grid;
   gap: 12px;

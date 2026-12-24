@@ -3,7 +3,7 @@
     <a-layout style="min-height: 100vh">
       <a-layout-header class="header"><GlobalHeader /></a-layout-header>
       <a-layout-content class="content"><router-view /></a-layout-content>
-      <a-layout-footer class="footer">云图库 ©2026 by YX</a-layout-footer>
+      <a-layout-footer class="footer">云图库</a-layout-footer>
     </a-layout>
   </div>
 </template>
@@ -13,6 +13,20 @@ import GlobalHeader from '@/components/GlobalHeader.vue'
 </script>
 
 <style scoped>
+#basicLayout .header > :deep(.ant-row) {
+  width: 100%;
+  align-items: center;
+}
+#basicLayout .header :deep(.title-bar) {
+  margin-right: 20px;
+}
+#basicLayout .header :deep(.ant-menu) {
+  min-width: 0;
+}
+#basicLayout .header :deep(#menus-col) {
+  min-width: 0;
+}
+
 #basicLayout {
   background: #f5f6f7;
 }
@@ -29,9 +43,9 @@ import GlobalHeader from '@/components/GlobalHeader.vue'
 
 #basicLayout .content {
   /* 内容变成居中的白色卡片 */
-  width: 1200px;
+  width: min(1440px, calc(100% - 28px));
   margin: 0 auto 28px;
-  padding: 20px;
+  padding: clamp(4px, 1.6vw, 24px);
   background: white;
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
@@ -41,7 +55,7 @@ import GlobalHeader from '@/components/GlobalHeader.vue'
 #basicLayout .footer {
   background: #efefef;
   padding: 16px;
-  position: fixed;
+  position: static;
   bottom: 0;
   left: 0;
   right: 0;
