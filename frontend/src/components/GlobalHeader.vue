@@ -15,6 +15,12 @@ import ACCESS_ENUM from '@/access/accessEnum.ts'
 const loginUserStore = useLoginUserStore()
 
 const router = useRouter()
+const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+const accountLink = (path: string, demo = false) => {
+  const current = router.currentRoute.value
+  const redirect = current.path.startsWith('/user/') ? current.query.redirect : current.fullPath
+  return { path, query: { redirect, demo: demo ? '1' : undefined } }
+}
 
 // 路由跳转事件
 const doMenuClick = ({ key }: { key: string }) => {
@@ -46,19 +52,21 @@ const doLogout = async () => {
 // 菜单列表
 const originItems = [
   {
-    key: '/my', label: '我的作品', title: '我的作品',
+    key: '/',
+    icon: () => h(HomeOutlined),
+    label: '主页',
+    title: '主页',
+  },
+  {
+    key: '/my',
+    label: '我的作品',
+    title: '我的作品',
   },
   { key: '/space', label: '我的空间', title: '我的空间' },
   { key: '/membership', label: '会员', title: '会员' },
   { key: '/admin/pictures', label: '图片审核', title: '图片审核' },
   { key: '/admin/spaces', label: '空间管理', title: '空间管理' },
   { key: '/admin/analysis', label: '全站分析', title: '全站分析' },
-  {
-    key: '/',
-    icon: () => h(HomeOutlined),
-    label: '主页',
-    title: '主页',
-  },
   {
     key: '/admin/userManage',
     label: '用户管理',
@@ -96,7 +104,7 @@ const items = computed(() => filterMenus(originItems))
 <template>
   <a-row :wrap="false">
     <!-- 左：logo + 标题（固定 200px 宽） -->
-    <a-col flex="160px">
+    <a-col flex="none">
       <RouterLink to="/">
         <div class="title-bar">
           <span class="logo-mark" aria-hidden="true">✦</span>
@@ -117,14 +125,18 @@ const items = computed(() => filterMenus(originItems))
     </a-col>
 
     <!-- 右：登录按钮（固定 120px 宽） -->
-    <a-col flex="120px">
+    <a-col flex="none">
       <div class="user-login-status">
         <div v-if="loginUserStore.loginUser.id">
-          <a-dropdown>
+          <a-dropdown :trigger="['click']">
             <!-- 用户头像 -->
-            <a-avatar :src="loginUserStore.loginUser.userAvatar">
-              {{ loginUserStore.loginUser.userName ?? '无名' }}
-            </a-avatar>
+            <a-space
+              ><a-avatar :src="loginUserStore.loginUser.userAvatar">
+                {{ (loginUserStore.loginUser.userName || '我').slice(0, 1) }} </a-avatar
+              ><span class="account-name">{{
+                loginUserStore.loginUser.userName || '我的账号'
+              }}</span></a-space
+            >
             <!-- 用户菜单 -->
             <template #overlay>
               <a-menu>
@@ -137,7 +149,15 @@ const items = computed(() => filterMenus(originItems))
           </a-dropdown>
         </div>
         <div v-else>
-          <a-button type="primary" href="/user/login">登录</a-button>
+          <a-space :size="14">
+            <RouterLink v-if="local" class="demo" :to="accountLink('/user/register', true)"
+              >体验账号</RouterLink
+            >
+            <RouterLink class="signup" :to="accountLink('/user/register')">注册</RouterLink>
+            <a-button type="primary" @click="router.push(accountLink('/user/login'))"
+              >登录</a-button
+            >
+          </a-space>
         </div>
       </div>
     </a-col>
@@ -145,6 +165,60 @@ const items = computed(() => filterMenus(originItems))
 </template>
 
 <style scoped>
+.user-login-status :deep(.ant-avatar) {
+  background: linear-gradient(125deg, #6275ed, #6852c1);
+}
+.user-login-status .account-name {
+  max-width: 110px;
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+@media (max-width: 650px) {
+  .user-login-status .account-name {
+    display: none;
+  }
+}
+
+.demo {
+  font-size: 14px;
+  color: #514dc4;
+}
+@media (max-width: 560px) {
+  .demo {
+    font-size: 13px;
+  }
+  .title {
+    margin-left: 6px !important;
+    font-size: 16px !important;
+  }
+  .logo-mark {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .account-name {
+    display: none;
+  }
+}
+
+.signup {
+  color: #445178;
+  font-size: 14px;
+}
+.user-login-status {
+  cursor: pointer;
+}
+@media (max-width: 650px) {
+  .signup {
+    display: none;
+  }
+  .user-login-status {
+    white-space: nowrap;
+  }
+}
+
 /* 菜单：去掉底部横线，和页头一样高，和标题拉开间距 */
 :deep(.ant-menu-horizontal) {
   border-bottom: none;
@@ -176,6 +250,7 @@ const items = computed(() => filterMenus(originItems))
 }
 
 .logo-mark {
+  line-height: 1;
   width: 42px;
   height: 42px;
   display: grid;
