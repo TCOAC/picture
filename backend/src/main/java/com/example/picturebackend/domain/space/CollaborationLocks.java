@@ -6,14 +6,46 @@ import java.util.*;
 /** One-process lease manager. A lease expires unless renewed by an active editor. */
 @Service
 public class CollaborationLocks {
-    private final Map<Long,long[]> locks=new HashMap<>();
-    public synchronized boolean acquire(Long picture,Long user){
-        long now=System.currentTimeMillis();locks.entrySet().removeIf(e->e.getValue()[1]<now);
-        long[] lock=locks.get(picture);if(lock!=null && lock[0]!=user)return false;
-        locks.put(picture,new long[]{user,now+30000});return true;
+    private static final class Lease {
+        final Long user;
+        final String connection;
+        long expires;
+        Lease(Long user, String connection, long expires) {
+            this.user = user;
+            this.connection = connection;
+            this.expires = expires;
+        }
     }
-    public synchronized void check(Long picture,Long user){
-        long[] lock=locks.get(picture);ThrowUtils.throwIf(lock!=null && lock[1]>System.currentTimeMillis() && lock[0]!=user,ErrorCode.OPERATION_ERROR,"另一位成员正在编辑，请稍后重试");
+    private final Map<Long, Lease> locks = new HashMap<>();
+
+    public synchronized boolean acquire(Long picture, Long user, String connection) {
+        long now = System.currentTimeMillis();
+        locks.values().removeIf(lease -> lease.expires <= now);
+        Lease current = locks.get(picture);
+        if (current != null && !current.connection.equals(connection)) return false;
+        locks.put(picture, new Lease(user, connection, now + 30000));
+        return true;
     }
-    public synchronized void release(Long picture,Long user){long[] lock=locks.get(picture);if(lock!=null && lock[0]==user)locks.remove(picture);}
+
+    // A late heartbeat or edit must never grant a new lease.
+    public synchronized boolean renew(Long picture, String connection) {
+        Lease lease = locks.get(picture);
+        long now = System.currentTimeMillis();
+        if (lease == null || lease.expires <= now || !lease.connection.equals(connection)) return false;
+        lease.expires = now + 30000;
+        return true;
+    }
+
+    public synchronized void check(Long picture, Long user) {
+        Lease lease = locks.get(picture);
+        ThrowUtils.throwIf(lease != null && lease.expires > System.currentTimeMillis() && !lease.user.equals(user),
+                ErrorCode.OPERATION_ERROR, "另一位成员正在编辑，请稍后重试");
+    }
+
+    public synchronized boolean release(Long picture, String connection) {
+        Lease lease = locks.get(picture);
+        if (lease == null || !lease.connection.equals(connection)) return false;
+        locks.remove(picture);
+        return true;
+    }
 }

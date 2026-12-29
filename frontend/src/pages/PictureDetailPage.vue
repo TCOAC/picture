@@ -6,6 +6,7 @@ import { api, media, size, status, type Picture } from '@/api/gallery'
 import { useLoginUserStore } from '@/store/loginUser'
 import ExactColor from '@/components/ExactColor.vue'
 import ImageCropper from '@/components/ImageCropper.vue'
+import PictureTaxonomy from '@/components/PictureTaxonomy.vue'
 const route = useRoute(),
   router = useRouter(),
   store = useLoginUserStore()
@@ -159,6 +160,10 @@ function disconnect() {
   note.value = ''
   resetTransform()
 }
+function requestControl() {
+  if (collab.value?.readyState !== WebSocket.OPEN || busy.value) return
+  collab.value.send(JSON.stringify({ type: lock.value ? 'release' : 'lock' }))
+}
 function connect() {
   if (collab.value) return disconnect()
   if (!picture.value?.spaceId) return
@@ -172,7 +177,7 @@ function connect() {
     connected.value = true
     socket.send(JSON.stringify({ type: 'lock' }))
     heartbeat.value = window.setInterval(() => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }))
+      if (lock.value && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }))
     }, 10000)
   }
   socket.onclose = () => {
@@ -184,7 +189,13 @@ function connect() {
   socket.onmessage = ({ data }) => {
     if (collab.value !== socket) return
     const event = JSON.parse(data)
-    lock.value = event.type !== 'busy' && String(event.userId) === String(store.loginUser.id)
+    if (event.type === 'release') {
+      lock.value = false
+      note.value = '编辑权已释放，可点击「接手编辑」继续'
+      resetTransform()
+      return
+    }
+    lock.value = event.type !== 'busy' && event.self === true
     note.value = lock.value
       ? '已进入编辑，其他成员可以同步预览'
       : '另一位成员正在编辑，当前为同步预览'
@@ -234,7 +245,7 @@ async function saveTransform() {
   }
 }
 async function aiEdit() {
-  if (!picture.value || busy.value) return
+  if (!picture.value || busy.value || !mayTransform.value) return
   busy.value = true
   try {
     picture.value = await api<Picture>('/picture/ai/edit', {
@@ -244,7 +255,7 @@ async function aiEdit() {
     message.success('AI 编辑完成')
     aiOpen.value = false
     aiPrompt.value = ''
-    await load()
+    await cropped(picture.value)
   } catch (e) {
     message.error((e as Error).message)
   } finally {
@@ -270,7 +281,7 @@ watch(outpaintOpen, (open) => {
 })
 onBeforeUnmount(clearPreview)
 async function outpaint() {
-  if (!picture.value || busy.value) return
+  if (!picture.value || busy.value || !mayTransform.value) return
   busy.value = true
   const run = ++generation
   const original = picture.value
@@ -332,7 +343,12 @@ watch(
     disconnect()
     outpaintOpen.value = false
     clearPreview()
-    load()
+    void load().then(() => {
+      if (route.query.expand === '1' && canEdit.value) {
+        outpaintOpen.value = true
+        void router.replace({ query: { ...route.query, expand: undefined } })
+      }
+    })
   },
   { immediate: true },
 )
@@ -355,16 +371,19 @@ onBeforeUnmount(disconnect)
           ><a-button v-if="spaceType === 1 && canEdit" @click="connect">{{
             connected ? '退出协作' : '开启实时协作'
           }}</a-button
+          ><a-button v-if="connected" :disabled="busy" @click="requestControl">
+            {{ lock ? '交出编辑权' : '接手编辑' }}
+          </a-button
           ><a-button @click="download">下载原图</a-button
           ><a-button v-if="mayTransform" @click="editing = true">编辑信息</a-button>
           <RouterLink
             v-if="mayTransform"
             :to="{ path: '/upload', query: { id: String(picture.id) } }"
             ><a-button>替换图片</a-button></RouterLink
-          ><a-button v-if="canEdit" @click="aiOpen = true">AI 编辑</a-button
-          ><a-button v-if="canEdit" @click="outpaintOpen = true">AI 扩图</a-button
+          ><a-button v-if="mayTransform" @click="aiOpen = true">AI 编辑</a-button
+          ><a-button v-if="mayTransform" @click="outpaintOpen = true">AI 扩图</a-button
           ><a-button v-if="canEdit" @click="share">分享</a-button
-          ><a-button v-if="canEdit" danger @click="remove">删除</a-button></a-space
+          ><a-button v-if="mayTransform" danger @click="remove">删除</a-button></a-space
         >
       </div>
       <a-alert v-if="note" :message="note" :type="lock ? 'info' : 'warning'" show-icon />
@@ -408,6 +427,14 @@ onBeforeUnmount(disconnect)
             }}</a-descriptions-item
             ><a-descriptions-item label="尺寸"
               >{{ picture.picWidth }} × {{ picture.picHeight }}</a-descriptions-item
+            ><a-descriptions-item v-if="picture.picHeight" label="宽高比">{{ (picture.picWidth / picture.picHeight).toFixed(2) }} : 1</a-descriptions-item
+            ><a-descriptions-item v-if="picture.picColor" label="主色调">
+              <a-space wrap>
+                <span :style="{ display: 'inline-block', width: '18px', height: '18px', border: '1px solid #ddd', borderRadius: '5px', verticalAlign: 'middle', backgroundColor: picture.picColor }"></span>
+                {{ picture.picColor }}
+                <RouterLink v-if="!picture.spaceId || spaceRole" :to="{ path: picture.spaceId ? '/space/' + picture.spaceId : '/', query: { color: picture.picColor } }">找同色图片</RouterLink>
+              </a-space>
+            </a-descriptions-item
             ><a-descriptions-item label="文件大小">{{ size(picture.picSize) }}</a-descriptions-item
             ><a-descriptions-item label="分类">{{
               picture.category || '未分类'
@@ -430,9 +457,7 @@ onBeforeUnmount(disconnect)
             ><a-input v-model:value="form.name" :maxlength="128" /></a-form-item
           ><a-form-item label="简介"
             ><a-textarea v-model:value="form.introduction" :maxlength="800" /></a-form-item
-          ><a-form-item label="分类"
-            ><a-input v-model:value="form.category" :maxlength="64" /></a-form-item
-          ><a-form-item label="标签"><a-input v-model:value="form.tags" /></a-form-item></a-form
+          ><PictureTaxonomy v-model:category="form.category" v-model:tags="form.tags" /></a-form
       ></a-modal>
       <a-modal v-model:open="sharing" title="分享图片"
         ><p>链接 7 天内有效。可随时撤销。</p>

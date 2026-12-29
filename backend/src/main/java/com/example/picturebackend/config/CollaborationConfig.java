@@ -64,9 +64,14 @@ public class CollaborationConfig implements WebSocketConfigurer {
             try{
                 User user=authorize(session);Long id=(Long)session.getAttributes().get("pictureId");
                 JsonNode input=json.readTree(message.getPayload());String type=input.path("type").asText();
-                if("release".equals(type)){locks.release(id,user.getId());return;}
+                if ("release".equals(type)) {
+                    releaseAndNotify(id, session);
+                    return;
+                }
                 if(!Arrays.asList("lock","heartbeat","transform","refresh").contains(type))return;
-                boolean granted=locks.acquire(id,user.getId());
+                boolean granted = "lock".equals(type)
+                        ? locks.acquire(id, user.getId(), session.getId())
+                        : locks.renew(id, session.getId());
                 Map<String,Object> event=new LinkedHashMap<>();event.put("type",granted?type:"busy");event.put("userId",user.getId());
                 // A rejected lock request belongs only to its sender.
                 if (!granted) {
@@ -82,18 +87,36 @@ public class CollaborationConfig implements WebSocketConfigurer {
                     int rotation=input.path("rotation").asInt();if(rotation%90!=0 || Math.abs(rotation)>360)return;
                     event.put("rotation",rotation);event.put("flip",input.path("flip").asBoolean());
                 }
-                TextMessage output=new TextMessage(json.writeValueAsString(event));
-                for(WebSocketSession peer:rooms.getOrDefault(id,Collections.emptySet())){
-                    try{authorize(peer);synchronized(peer){if(peer.isOpen())peer.sendMessage(output);}}catch(Exception e){peer.close(CloseStatus.POLICY_VIOLATION);}
-                }
+                if (!"heartbeat".equals(type)) broadcast(id, session, event);
             }catch(Exception e){
                 log.warn("Collaboration message rejected: {}", e.toString());
                 try{session.close(CloseStatus.POLICY_VIOLATION);}catch(Exception ignored){}}
         }
+        private void broadcast(Long id, WebSocketSession sender, Map<String,Object> event) {
+            for (WebSocketSession peer : rooms.getOrDefault(id, Collections.emptySet())) {
+                try {
+                    authorize(peer);
+                    event.put("self", peer == sender);
+                    synchronized (peer) {
+                        if (peer.isOpen()) peer.sendMessage(new TextMessage(json.writeValueAsString(event)));
+                    }
+                } catch (Exception ignored) {
+                    try { peer.close(CloseStatus.POLICY_VIOLATION); } catch (Exception closed) { /* disconnected */ }
+                }
+            }
+        }
+
+        private void releaseAndNotify(Long id, WebSocketSession session) {
+            if (!locks.release(id, session.getId())) return;
+            Map<String,Object> event = new LinkedHashMap<>();
+            event.put("type", "release");
+            broadcast(id, session, event);
+        }
+
         public void afterConnectionClosed(WebSocketSession session,CloseStatus status){
             Long id=(Long)session.getAttributes().get("pictureId");Set<WebSocketSession> room=rooms.get(id);
             if(room!=null){room.remove(session);if(room.isEmpty())rooms.remove(id,room);}
-            locks.release(id,(Long)session.getAttributes().get("userId"));
+            queue.publish(() -> releaseAndNotify(id, session));
         }
     }
 }

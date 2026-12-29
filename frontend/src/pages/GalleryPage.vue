@@ -114,6 +114,18 @@ const space = ref<Space>(),
   batchNameRule = ref('')
 const categoryOptions = ref<string[]>([])
 const tagOptions = ref<string[]>([])
+const quickTags = computed(() => [...new Set([
+  ...samples.slice(0, 5).map(s => s.tags[0]),
+  ...tagOptions.value,
+  ...samples.flatMap(s => s.tags),
+])].filter((tag): tag is string => !!tag).slice(0, 10))
+function toggleTag(tag: string) {
+  query.tags = query.tags.includes(tag) ? query.tags.filter(t => t !== tag) : [...query.tags, tag]
+  applyFilters()
+}
+function usage(used: string, max: string) {
+  return Number(max) > 0 ? Math.min(100, Math.round(Number(used) / Number(max) * 1000) / 10) : 0
+}
 const mode = computed(() =>
   route.path.startsWith('/space/')
     ? 'space'
@@ -270,7 +282,16 @@ watch(
     pictures.value = []
     total.value = 0
     batchOpen.value = false
-    resetFilters()
+    const shade = String(route.query.color || '')
+    if ((mode.value === 'space' || mode.value === 'public') && /^#[\da-f]{6}$/i.test(shade)) {
+      Object.assign(query, defaults())
+      editRange.value = undefined
+      color.value = shade
+      const path = route.fullPath
+      void load().then(() => {
+        if (path === route.fullPath && !error.value && !loading.value) void colorSearch()
+      })
+    } else resetFilters()
   },
   { immediate: true },
 )
@@ -294,6 +315,12 @@ watch(
       </p>
     </div>
     <div class="hero-actions">
+      <RouterLink v-if="mode === 'public' && loginUserStore.loginUser.userRole === 'admin'" to="/upload?batch=1">
+        <a-button size="large">批量采集</a-button>
+      </RouterLink>
+      <RouterLink v-if="space?.spaceType === 1" :to="{ path: '/space', query: { members: String(space.id) } }">
+        <a-button>团队成员</a-button>
+      </RouterLink>
       <RouterLink v-if="mode === 'public'" to="/space"
         ><a-button ghost size="large">我的空间</a-button></RouterLink
       >
@@ -307,6 +334,14 @@ watch(
         }"
         ><a-button type="primary" size="large">＋ 上传图片</a-button></RouterLink
       >
+    </div>
+  </section>
+  <section v-if="mode === 'space' && space" class="space-usage panel">
+    <div>存储容量 · {{ size(space.totalSize) }} / {{ size(space.maxSize) }}
+      <a-progress :percent="usage(space.totalSize, space.maxSize)" />
+    </div>
+    <div>图片数量 · {{ space.totalCount }} / {{ space.maxCount }} 张
+      <a-progress :percent="usage(space.totalCount, space.maxCount)" />
     </div>
   </section>
   <div class="filter-panel">
@@ -328,6 +363,11 @@ watch(
       </button>
       <a-button @click="advanced = !advanced">{{ advanced ? '收起筛选' : '高级筛选' }}</a-button>
       <a-button @click="resetFilters" type="text">重置</a-button>
+    </div>
+    <div v-if="mode === 'public' && quickTags.length" class="quick-tags">
+      <span>标签</span>
+      <button v-for="tag in quickTags" :key="tag" :aria-pressed="query.tags.includes(tag)" @click="toggleTag(tag)"># {{ tag }}</button>
+      <a-button v-if="query.tags.length" size="small" type="link" @click="query.tags = []; applyFilters()">清除标签</a-button>
     </div>
     <div class="filter-row" v-if="mode !== 'public' || advanced">
       <a-auto-complete
@@ -430,7 +470,7 @@ watch(
       >批量编辑 ({{ selected.length }})</a-button
     >
   </div>
-  <p v-if="searchNote" class="muted">{{ searchNote }} <a @click="load">恢复列表</a></p>
+  <p v-if="searchNote" class="muted">{{ searchNote }} · {{ color }} <a @click="route.query.color ? router.replace({ path: route.path }) : load()">恢复列表</a></p>
   <a-alert v-if="error" type="error" :message="error" show-icon
     ><template #action><a-button @click="load">重试</a-button></template></a-alert
   >
@@ -537,6 +577,10 @@ watch(
   font-size: clamp(26px, 3.2vw, 38px);
   margin: 6px 0;
 }
+.space-usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 24px; margin-bottom: 16px; }
+.quick-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; color: #626883; font-size: 13px; }
+.quick-tags button { padding: 4px 9px; border: 0; background: #f4f5fb; color: #565a78; border-radius: 6px; cursor: pointer; }
+.quick-tags button:hover, .quick-tags button[aria-pressed=true] { background: #e4e6ff; color: #3436a1; }
 .category-row {
   display: flex;
   align-items: center;

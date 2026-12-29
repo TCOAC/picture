@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { api, type Picture, type Space } from '@/api/gallery'
 import { useLoginUserStore } from '@/store/loginUser'
+import ImageCropper from '@/components/ImageCropper.vue'
+import PictureTaxonomy from '@/components/PictureTaxonomy.vue'
 const route = useRoute(),
   router = useRouter(),
   store = useLoginUserStore()
@@ -23,7 +25,9 @@ const file = ref<File>(),
   preview = ref(''),
   busy = ref(false),
   error = ref(''),
-  tab = ref('file'),
+  cropOpen = ref(false),
+  original = ref<File>(),
+  tab = ref(!replacing && route.query.batch === '1' && store.loginUser.userRole === 'admin' ? 'batch' : 'file'),
   spaces = ref<Space[]>([]),
   batch = ref(''),
   batchResults = ref<{ url: string; success: boolean; message?: string }[]>([])
@@ -48,19 +52,20 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (preview.value) URL.revokeObjectURL(preview.value)
 })
-function choose(value?: File) {
+function choose(value?: File, cropped = false) {
   if (!value) return
   if (value.size > 2 * 1024 * 1024) {
     message.error('图片不能超过 2MB')
     return
   }
+  if (!cropped) original.value = value
   file.value = value
   if (preview.value) URL.revokeObjectURL(preview.value)
   preview.value = URL.createObjectURL(value)
   if (!form.name) form.name = value.name.replace(/\.[^.]+$/, '')
 }
-async function submit() {
-  if (!loaded.value) return
+async function submit(expand = false) {
+  if (!loaded.value || busy.value) return
   busy.value = true
   error.value = ''
   try {
@@ -118,7 +123,7 @@ async function submit() {
       p = await api('/picture/upload', data)
     }
     message.success('上传成功')
-    await router.push(`/picture/${p.id}`)
+    await router.push({ path: `/picture/${p.id}`, query: expand ? { expand: '1' } : {} })
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -150,7 +155,13 @@ async function submit() {
               aria-label="选择图片"
               @change="
                 choose(($event.target as HTMLInputElement).files?.[0])
-              " /></label></a-tab-pane
+              " /></label>
+            <a-space v-if="preview" style="margin-top:12px">
+              <a-button @click="cropOpen = true">裁剪图片</a-button>
+              <a-button v-if="file !== original" @click="choose(original)">恢复原图</a-button>
+            </a-space>
+            <ImageCropper v-if="preview" v-model:open="cropOpen" :source="preview" @cropped="choose($event, true)" />
+          </a-tab-pane
         ><a-tab-pane key="url" tab="链接导入"
           ><a-input v-model:value="form.url" placeholder="https://example.com/image.jpg" />
           <p class="muted">请使用可直接访问的公网图片链接。</p></a-tab-pane
@@ -208,7 +219,7 @@ async function submit() {
       >
     </section>
     <section class="panel">
-      <a-form :model="form" layout="vertical" @finish="submit"
+      <a-form :model="form" layout="vertical" @finish="submit()"
         ><a-form-item label="保存位置"
           ><a-select
             :disabled="!!replacing"
@@ -216,7 +227,7 @@ async function submit() {
             placeholder="公共图库"
             allow-clear
             :options="
-              spaces.map((s) => ({ label: s.spaceName, value: String(s.id) }))
+              spaces.filter(s => s.role !== 'viewer').map((s) => ({ label: s.spaceName, value: String(s.id) }))
             " /></a-form-item
         ><template v-if="tab !== 'batch'"
           ><a-form-item label="图片名称"
@@ -226,12 +237,7 @@ async function submit() {
               v-model:value="form.introduction"
               :maxlength="800"
               :rows="3" /></a-form-item
-          ><a-form-item label="分类"
-            ><a-input v-model:value="form.category" :maxlength="64" /></a-form-item
-          ><a-form-item label="标签"
-            ><a-input
-              v-model:value="form.tags"
-              placeholder="风景，自然，灵感" /></a-form-item></template
+          ><PictureTaxonomy v-model:category="form.category" v-model:tags="form.tags" /></template
         ><a-alert v-if="error" type="error" :message="error" show-icon class="mb" /><a-button
           type="primary"
           html-type="submit"
@@ -241,6 +247,7 @@ async function submit() {
           :loading="busy"
           >{{ tab === 'batch' ? '开始采集' : '上传并保存' }}</a-button
         >
+        <a-button v-if="tab !== 'batch'" block style="margin-top:10px" :disabled="!loaded || busy" @click="submit(true)">上传后进入 AI 扩图</a-button>
         <p class="muted">公共图库的作品由管理员审核后展示。</p></a-form
       >
     </section>

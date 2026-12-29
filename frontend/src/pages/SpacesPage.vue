@@ -4,6 +4,8 @@ import { message } from 'ant-design-vue'
 import { api, size, type Member, type Space } from '@/api/gallery'
 import { useLoginUserStore } from '@/store/loginUser'
 
+import { useRoute } from 'vue-router'
+const route = useRoute()
 const store = useLoginUserStore()
 const spaces = ref<Space[]>([])
 const members = ref<Member[]>([])
@@ -176,7 +178,10 @@ async function leave(space: Space) {
   }
 }
 onMounted(async () => {
-  void loadSpaces()
+  void loadSpaces().then(() => {
+    const team = spaces.value.find(s => s.spaceType === 1 && String(s.id) === route.query.members)
+    if (team) void openMembers(team)
+  })
   try {
     levels.value = await api<typeof levels.value>('/space/list/level', undefined, 'GET')
   } catch (cause) {
